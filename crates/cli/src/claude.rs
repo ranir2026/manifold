@@ -54,15 +54,21 @@ pub fn own_path() -> String {
         .unwrap_or_else(|_| "cmux".into())
 }
 
-/// What the app's settings add to an interactive launch: (extra arguments, extra settings).
-fn phone(config: &Value) -> (Vec<OsString>, Value) {
+/// Settings the app adds to an interactive launch. They hold for that launch only; what other
+/// terminals do stays as the user set it.
+fn phone(config: &Value) -> Value {
     let a = &config["automation"];
     if a["phoneAccess"] != true {
-        return (vec![], json!({}));
+        return json!({});
     }
-    // This launch only; what other terminals do stays as the user set it.
-    let quiet = json!({ "agentPushNotifEnabled": false, "inputNeededNotifEnabled": false });
-    (vec!["--remote-control".into()], if a["phoneNotifications"] == true { json!({}) } else { quiet })
+    // Not the `--remote-control` flag: claude.ai announces each session started with that on the
+    // phone and in the browser, and no setting stops it.
+    let mut v = json!({ "remoteControlAtStartup": true });
+    if a["phoneNotifications"] != true {
+        v["agentPushNotifEnabled"] = json!(false);
+        v["inputNeededNotifEnabled"] = json!(false);
+    }
+    v
 }
 
 fn app_config() -> Value {
@@ -90,9 +96,9 @@ pub fn merge_settings(user: Value, ours: Value) -> Value {
 }
 
 /// Commands that manage Claude itself; settings do not apply to them.
-const PASS: [&str; 14] = [
+const PASS: [&str; 16] = [
     "mcp", "config", "update", "upgrade", "doctor", "install", "migrate-installer", "setup-token",
-    "plugin", "agents", "auth", "--version", "-v", "--help",
+    "plugin", "agents", "auth", "remote-control", "rc", "--version", "-v", "--help",
 ];
 
 fn passes(args: &[OsString]) -> bool {
@@ -144,13 +150,8 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
     let ours = !env("CMUX_SURFACE_ID").is_empty() && env("CMUX_CLAUDE_HOOKS_DISABLED") != "1";
     let print = if is_print(&args) { "1" } else { "0" };
     let mut settings = hook_settings(&own_path());
-    let mut extra = vec![];
     if ours && !is_print(&args) && !passes(&args) {
-        let (flags, more) = phone(&app_config());
-        settings = merge_settings(settings, more);
-        if !names_remote(&args) {
-            extra = flags;
-        }
+        settings = merge_settings(settings, phone(&app_config()));
     }
     let mut args = if ours { build_args(args, settings) } else { args };
     // Batch files re-parse their arguments, which mangles inline JSON; hand those a file.
@@ -161,10 +162,6 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
                 args[1] = f.into();
             }
         }
-    }
-    // Ahead of `--settings`: the flag takes an optional name and would swallow a prompt after it.
-    if args.first().is_some_and(|a| a == "--settings") {
-        args.splice(0..0, extra);
     }
     ignore_ctrl_c();
     match Command::new(&real).args(&args).env("CMUX_CLAUDE_PRINT", print).status() {
@@ -222,15 +219,6 @@ fn is_print(args: &[OsString]) -> bool {
     args.iter().take_while(|a| *a != "--").any(|a| a == "-p" || a == "--print")
 }
 
-/// The user already decided about Remote Control, or runs its server.
-fn names_remote(args: &[OsString]) -> bool {
-    args.first().is_some_and(|a| a == "remote-control" || a == "rc")
-        || args.iter().take_while(|a| *a != "--").any(|a| {
-            let a = a.to_string_lossy();
-            ["--remote-control", "--rc"].iter().any(|f| a == *f || a.starts_with(&format!("{f}=")))
-        })
-}
-
 /// Tool output can be huge and the app does not use it.
 fn slim(mut v: Value) -> Value {
     if let Some(o) = v.as_object_mut() {
@@ -277,16 +265,15 @@ mod tests {
 
     #[test]
     fn phone_access() {
-        let on = json!({ "automation": { "phoneAccess": true } });
-        let (flags, more) = phone(&on);
-        assert_eq!(flags, args(&["--remote-control"]));
-        assert_eq!(more["agentPushNotifEnabled"], false);
+        let more = phone(&json!({ "automation": { "phoneAccess": true } }));
+        assert_eq!(more["remoteControlAtStartup"], true);
+        // The user's own choice on the command line wins.
         let s = settings(&build_args(args(&["--settings", r#"{"agentPushNotifEnabled":true}"#]), merge_settings(hook_settings("cmux"), more)));
         assert_eq!((&s["agentPushNotifEnabled"], &s["inputNeededNotifEnabled"]), (&json!(true), &json!(false)));
-        assert_eq!(phone(&json!({ "automation": { "phoneAccess": true, "phoneNotifications": true } })).1, json!({}));
+        let loud = phone(&json!({ "automation": { "phoneAccess": true, "phoneNotifications": true } }));
+        assert_eq!(loud, json!({ "remoteControlAtStartup": true }));
         // No app, or switched off: nothing is shared.
-        assert!(phone(&Value::Null).0.is_empty());
-        assert!(names_remote(&args(&["--rc=x"])) && !names_remote(&args(&["fix", "--", "--rc"])));
+        assert_eq!(phone(&Value::Null), json!({}));
     }
 
     #[test]
