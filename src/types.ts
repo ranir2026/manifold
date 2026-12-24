@@ -7,7 +7,7 @@ export interface Git { branch: string; dirty: boolean; pr: { number: number; sta
 
 export interface Surface {
   id: string; num: number; kind: "terminal" | "browser"; title: string; cwd: string; url: string;
-  agent: Agent | null; git: Git | null; ports: number[]; progress: number | null;
+  agent: Agent | null; view: boolean; git: Git | null; ports: number[]; progress: number | null;
   loading: boolean; exited: number | null; unread: boolean;
 }
 export interface Pane { id: string; selected: string; minimized: boolean; surfaces: Surface[] }

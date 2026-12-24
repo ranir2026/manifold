@@ -17,7 +17,7 @@ A pane helps when there is something to watch or look at beside the chat:
 - it keeps running: a dev server, watcher, simulation, log
 - it takes a while: a build, install or test run of more than about 20 seconds
 - it is visual: a page, site, chart, image or HTML file that Claude just made or started
-- work runs in parallel: one pane for the long command of each subagent (subagents know about cmux only if their prompt says so)
+- it is a long command run by a subagent and its raw output matters. Subagents themselves already get a live view pane each, opened and closed by cmux, so they need no pane to be visible (they know about cmux only if their prompt says so)
 - the user asks for a demo of this app
 A pane is clutter for quick commands, reading, searching or editing files, git, questions, and output only Claude needs.
 

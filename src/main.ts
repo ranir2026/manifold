@@ -419,7 +419,7 @@ function drawPanes() {
       v.append(t.el);
       wire(t, s.id);
     }
-    t.setAgent(!!s.agent);
+    t.setAgent(!!s.agent || s.view);
     t.show();
     const old = v.querySelector(".exited");
     if (s.exited === null) old?.remove();

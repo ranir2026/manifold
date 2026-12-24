@@ -29,7 +29,7 @@ pub const METHODS: &[&str] = &[
     "notification.dismiss", "notification.open", "notification.jump_to_unread",
     "sidebar.set_status", "sidebar.clear_status", "sidebar.list_status", "sidebar.set_progress",
     "sidebar.clear_progress", "sidebar.log", "sidebar.list_log", "sidebar.clear_log",
-    "agent.hook", "config.get", "config.reload",
+    "agent.hook", "agent.view", "config.get", "config.reload",
     "browser.open_split", "browser.navigate", "browser.back", "browser.forward", "browser.reload",
     "browser.url.get", "browser.snapshot", "browser.eval", "browser.wait", "browser.click",
     "browser.dblclick", "browser.hover", "browser.focus", "browser.type", "browser.fill",
@@ -186,6 +186,7 @@ fn new_surface(p: &P) -> Result<NewSurface, RpcError> {
         command,
         shell,
         url: p.str("url").map(normalize_url),
+        view: None,
     })
 }
 
@@ -268,6 +269,14 @@ impl Core {
             m if m.starts_with("sidebar.") => self.sidebar(m, &p),
             m if m.starts_with("browser.") => self.browser(m, &p),
             "agent.hook" => self.agent_hook(&p),
+            // Asked by the view itself, which also reports an agent that went silent.
+            "agent.view" => {
+                let id = p.need("surface_id")?;
+                match self.view_done(|s, _| s.id == id, p.0["done"].as_bool()) {
+                    Some(done) => Ok(json!({ "done": done })),
+                    None => fail("not_found", "no such view"),
+                }
+            }
 
             "config.get" => Ok(json!({
                 "config": *self.config.read(),
@@ -970,6 +979,25 @@ impl Core {
             }
         }
         match event {
+            // Sent before Claude works on it: the last round's finished views have been seen.
+            "prompt-submit" => self.close_views(|v, _| v.owner == id && v.done),
+            "subagent-start" if self.config.read().automation.show_subagents => {
+                let agent = body["agent_id"].as_str().unwrap_or("");
+                // Claude's own helpers have no type.
+                let kind = body["agent_type"].as_str().unwrap_or("");
+                let main = body["transcript_path"].as_str().unwrap_or("");
+                if hooks::valid_session_id(agent) && !kind.is_empty() && !main.is_empty() {
+                    let file = format!("agent-{}.jsonl", agent.trim_start_matches("agent-"));
+                    let path = std::path::Path::new(main).with_extension("").join("subagents").join(file);
+                    self.subagent_started(id, agent, kind, &path);
+                }
+            }
+            "subagent-stop" => {
+                let agent = body["agent_id"].as_str().unwrap_or("");
+                if !self.starting.lock().remove(agent) {
+                    self.view_done(|_, v| v.agent_id == agent, Some(true));
+                }
+            }
             "stop" | "stop-failure" => {
                 let (sub, text) = hooks::stop(body, event == "stop-failure");
                 if let Some(a) = self.state.lock().surface_mut(id).and_then(|s| s.agent.as_mut()) {

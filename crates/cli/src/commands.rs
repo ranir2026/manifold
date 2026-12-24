@@ -326,6 +326,11 @@ pub fn run(argv: Vec<String>) -> Res<()> {
             println!("cmux {} (windows)", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        // Started by the app, one per subagent.
+        "agent-view" => {
+            let path = a.next().ok_or("usage: cmux agent-view <transcript> [type]")?;
+            crate::view::run(&pipe, &path, &a.next().unwrap_or_else(|| "agent".into()));
+        }
         "hooks" => {
             if a.next().as_deref() != Some("claude") {
                 return Err("usage: cmux hooks claude <event>".into());

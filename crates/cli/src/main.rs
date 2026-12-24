@@ -7,6 +7,7 @@ mod browser;
 mod claude;
 mod client;
 mod commands;
+mod view;
 
 use std::path::Path;
 

@@ -43,6 +43,8 @@ pub fn hook_settings(cmux: &str) -> Value {
         "Stop": hook("stop", false),
         "StopFailure": hook("stop-failure", false),
         "Notification": hook("notification", false),
+        "SubagentStart": hook("subagent-start", false),
+        "SubagentStop": hook("subagent-stop", false),
         "PostToolUse": hook("post-tool-use", true),
     }})
 }
@@ -159,12 +161,15 @@ pub fn hook(pipe: &str, event: &str) {
     let _ = std::io::stdin().take(8 << 20).read_to_string(&mut input);
     let payload: Value = serde_json::from_str(&input).unwrap_or_else(|_| json!({}));
     let Ok(surface) = std::env::var("CMUX_SURFACE_ID") else { return };
+    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
+    if quiet && event.starts_with("subagent") {
+        return;
+    }
     let Ok(mut c) = Client::open(pipe) else { return };
     let reply = c.call(
         "agent.hook",
         json!({ "agent": "claude", "event": event, "surface_id": surface, "payload": slim(payload) }),
     );
-    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
     if let Some(out) = reply.ok().and_then(|r| hook_context(event, &r)).filter(|_| !quiet) {
         println!("{out}");
     }

@@ -292,6 +292,57 @@ fn claude_hooks_drive_state() {
 }
 
 #[test]
+fn subagents_get_a_view_each() {
+    let t = T::new("cmd");
+    // Stands in for `cmux agent-view`: any program that stays open will do.
+    std::fs::create_dir_all(t.dir.join("bin")).unwrap();
+    std::fs::copy("C:\\Windows\\System32\\cmd.exe", t.dir.join("bin").join("cmux.exe")).unwrap();
+    let me = t.call("surface.current", json!({}));
+    t.wait_text(json!({}), ">");
+    std::thread::sleep(Duration::from_millis(300));
+    let hook = |event: &str, agent: &str, kind: &str| {
+        t.call("agent.hook", json!({ "event": event, "surface_id": me["surface_id"], "payload": {
+            "session_id": "0199b0b8-5a1e-7d43-9d0f-3a8f4f1f2c11", "transcript_path": "C:\\x\\s.jsonl", "agent_id": agent, "agent_type": kind } }));
+    };
+    let views = || -> Vec<Value> {
+        t.call("surface.list", json!({}))["surfaces"].as_array().unwrap().iter()
+            .filter(|s| !s["subagent"].is_null()).cloned().collect()
+    };
+    hook("session-start", "", "");
+    // Over in a moment, and Claude's own helper: neither shows.
+    hook("subagent-start", "aquick0001", "Explore");
+    hook("subagent-stop", "aquick0001", "Explore");
+    hook("subagent-start", "ahelper001", "");
+    for i in 1..=5 {
+        hook("subagent-start", &format!("aworker00{i}"), "general-purpose");
+    }
+    t.wait("five views", || views().len() == 5);
+    let panes = || t.core.state.lock().workspaces[0].visible_layout().rects();
+    assert_eq!(panes().len(), 4);
+    assert!(panes().iter().all(|(_, r)| (r.w - 0.5).abs() < 1e-9), "{:?}", panes());
+    assert_eq!(t.call("surface.current", json!({}))["surface_id"], me["surface_id"]);
+
+    t.core.state.lock().app_focused = true;
+    hook("subagent-stop", "aworker001", "general-purpose");
+    let one = views().iter().find(|v| v["subagent"]["agent_id"] == "aworker001").unwrap().clone();
+    assert_eq!(t.call("agent.view", json!({ "surface_id": one["id"] }))["done"], true);
+    // Resuming uses the same view.
+    hook("subagent-start", "aworker001", "general-purpose");
+    assert_eq!(t.call("agent.view", json!({ "surface_id": one["id"] }))["done"], false);
+    for i in 1..=4 {
+        hook("subagent-stop", &format!("aworker00{i}"), "general-purpose");
+    }
+    // The next message clears finished ones; the running one stays.
+    hook("prompt-submit", "", "");
+    assert_eq!(views().len(), 1);
+    assert_eq!(views()[0]["subagent"]["agent_id"], "aworker005");
+    // Claude is gone, so its views go too.
+    hook("session-end", "", "");
+    t.core.tidy(1.0);
+    assert!(views().is_empty());
+}
+
+#[test]
 fn session_round_trip() {
     let t = T::new("cmd");
     t.wait_text(json!({}), ">");

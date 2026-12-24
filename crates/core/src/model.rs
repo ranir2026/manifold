@@ -50,6 +50,16 @@ pub struct PullRequest {
     pub url: String,
 }
 
+/// A terminal that shows what one of Claude's subagents is doing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentView {
+    pub agent_id: String,
+    /// The surface whose Claude session started it.
+    pub owner: String,
+    pub done: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Surface {
     pub id: String,
@@ -68,6 +78,8 @@ pub struct Surface {
     pub url: String,
     #[serde(default)]
     pub agent: Option<Agent>,
+    #[serde(default)]
+    pub view: Option<AgentView>,
     #[serde(default)]
     pub git: Option<GitInfo>,
     #[serde(default, skip_deserializing)]
@@ -93,6 +105,7 @@ impl Surface {
             shell: None,
             url: String::new(),
             agent: None,
+            view: None,
             git: None,
             ports: vec![],
             progress: None,
@@ -474,6 +487,7 @@ impl State {
             "focused": s.id == p.selected && p.id == w.focused_pane,
             "current_directory": s.cwd, "url": (s.kind == Kind::Browser).then_some(&s.url),
             "ports": s.ports, "git": s.git, "agent": s.agent, "exited": s.exited,
+            "subagent": s.view,
         })
     }
 
@@ -504,7 +518,7 @@ impl State {
                     "id": p.id, "selected": p.selected, "minimized": p.minimized,
                     "surfaces": p.surfaces.iter().map(|s| json!({
                         "id": s.id, "num": s.num, "kind": s.kind, "title": s.display_title(),
-                        "cwd": s.cwd, "url": s.url, "agent": s.agent, "git": s.git,
+                        "cwd": s.cwd, "url": s.url, "agent": s.agent, "git": s.git, "view": s.view.is_some(),
                         "ports": s.ports, "progress": s.progress, "loading": s.loading,
                         "exited": s.exited,
                         "unread": self.notifications.iter()
