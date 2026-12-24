@@ -139,11 +139,11 @@ pub fn listeners() -> Vec<(u16, u32)> {
 }
 
 /// Ports opened by each root process or anything below it.
-pub fn ports_by_root(roots: &[u32]) -> HashMap<u32, Vec<u16>> {
+pub fn ports_by_root(roots: &[u32], listeners: &[(u16, u32)]) -> HashMap<u32, Vec<u16>> {
     let parents = process_parents();
     let set: HashSet<u32> = roots.iter().copied().collect();
     let mut out: HashMap<u32, Vec<u16>> = HashMap::new();
-    for (port, pid) in listeners() {
+    for &(port, pid) in listeners {
         let mut p = pid;
         // Pids get reused, so the parent chain can loop.
         for _ in 0..32 {
@@ -173,7 +173,7 @@ mod tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let me = std::process::id();
-        assert!(ports_by_root(&[me])[&me].contains(&port));
+        assert!(ports_by_root(&[me], &listeners())[&me].contains(&port));
     }
 
     #[test]

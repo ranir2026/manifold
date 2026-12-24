@@ -707,6 +707,7 @@ impl Core {
                 pr_at: Option<Instant>,
             }
             let mut seen: HashMap<String, Seen> = HashMap::new();
+            let mut last_ports = (vec![], vec![]);
             loop {
                 std::thread::sleep(Duration::from_millis(1500));
                 let Some(core) = weak.upgrade() else { return };
@@ -727,11 +728,20 @@ impl Core {
                 if cfg.show_ports {
                     let pids: HashMap<u32, String> =
                         core.terms.lock().iter().map(|(k, t)| (t.pid, k.clone())).collect();
-                    let roots: Vec<u32> = pids.keys().copied().collect();
-                    let ports = if roots.is_empty() { HashMap::new() } else { meta::ports_by_root(&roots) };
+                    let mut roots: Vec<u32> = pids.keys().copied().collect();
+                    let mut open = meta::listeners();
+                    roots.sort_unstable();
+                    open.sort_unstable();
+                    // Finding a listener's ancestors means scanning every process, so only do it
+                    // when a listener or a terminal came or went.
+                    let now = (roots, open);
+                    let same = now == last_ports;
+                    let ports =
+                        if same { HashMap::new() } else { meta::ports_by_root(&now.0, &now.1) };
+                    last_ports = now;
                     let mut changed = false;
                     let mut st = core.state.lock();
-                    for (pid, id) in &pids {
+                    for (pid, id) in pids.iter().filter(|_| !same) {
                         let p = ports.get(pid).cloned().unwrap_or_default();
                         if let Some(s) = st.surface_mut(id) {
                             changed |= s.ports != p;
