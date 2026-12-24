@@ -4,9 +4,9 @@ A Windows terminal for running several coding agents at once, based on [cmux](ht
 
 ## Run
 
-    app\Manifold.exe
+Open **Manifold** from the Start menu. `scripts/package.sh` installs the built programs to `%LOCALAPPDATA%\Programs\Manifold` and makes that entry. To uninstall, delete the folder and the entry.
 
-`mfld.exe` has to sit next to it. Every terminal inside the app gets the command `mfld` on its PATH; `manifold` and the old name `cmux` do the same.
+`mfld.exe` has to sit next to `Manifold.exe`. Every terminal inside the app gets the command `mfld` on its PATH; `manifold` and the old name `cmux` do the same.
 
 ## What works
 
