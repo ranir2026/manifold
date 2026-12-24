@@ -55,7 +55,8 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
     await a.js(`document.querySelector(".dialog .primary").click()`);
     await Promise.race([a.gone, sleep(15000).then(() => { throw new Error("did not quit"); })]);
     await a.start();
-    await a.until("resume command", async () => (await a.cmux(["read-screen", "--surface", s, "--scrollback"])).replace(/\n/g, "").includes(`claude --resume ${id}`), 20000);
+// Claude may clear the screen, so look for the process rather than the typed command.
+    await a.until("claude --resume", () => Number(ps(`@(Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | ? { $_.CommandLine -like '*--resume ${id}*' }).Count`)) > 0, 20000);
   },
   "a broken config keeps the app running and says why": async (a) => {
     writeFileSync(a.cfg, "{ nope");
