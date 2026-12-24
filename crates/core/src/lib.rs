@@ -1,4 +1,4 @@
-//! The part of cmux for Windows that does not need a window: state, terminals, the API and the pipe.
+//! The part of Manifold that does not need a window: state, terminals, the API and the pipe.
 
 pub mod agents;
 pub mod config;

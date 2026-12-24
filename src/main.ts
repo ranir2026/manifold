@@ -77,7 +77,7 @@ function changed(e: HTMLElement, v: unknown): boolean {
 const rows = new Map<string, HTMLElement>();
 const tilde = (p: string) => (p.toLowerCase().startsWith(cfg.home.toLowerCase()) ? "~" + p.slice(cfg.home.length) : p);
 
-/** Panes in different directories each get a line, like cmux does. */
+/** Panes in different directories each get a line. */
 function places(w: Workspace) {
   const seen = new Map<string, { text: string; pr: NonNullable<Surface["git"]>["pr"] }>();
   for (const p of w.panes) for (const s of p.surfaces) {

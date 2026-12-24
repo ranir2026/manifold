@@ -10,7 +10,7 @@ put() { # built name, installed name
   if [ -e "$to/$2.exe" ]; then mv -f "$to/$2.exe" "$to/$2.$$.old.exe" || exit 1; fi
   mv "$to/$2.new.exe" "$to/$2.exe" || exit 1
 }
-put cmux-app Manifold
+put manifold-app Manifold
 put mfld mfld
 rm -f "$to"/*.old.exe 2>/dev/null
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/shortcut.ps1 -Exe "$(cygpath -w "$to/Manifold.exe")" || exit 1

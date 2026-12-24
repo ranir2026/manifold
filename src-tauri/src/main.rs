@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
-use cmux_core::model::{now_ms, Notification};
-use cmux_core::{config, server, Core, Host, RpcResult};
+use manifold_core::model::{now_ms, Notification};
+use manifold_core::{config, server, Core, Host, RpcResult};
 use serde_json::{json, Value};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder};
@@ -287,13 +287,14 @@ fn restore_frame(w: &tauri::Window, dir: &Path) {
     }
 }
 
-/// Put the command line and its claude alias where terminals look first. `cmux` is its old name,
-/// which sessions and scripts from before still use.
+const TOOLS: [&str; 3] = ["mfld.exe", "manifold.exe", "claude.exe"];
+
+/// Put the command line and its claude alias where terminals look first.
 fn install_tools(bin: &Path) {
     let Some(src) = std::env::current_exe().ok().map(|e| e.with_file_name("mfld.exe")) else { return };
     let _ = std::fs::create_dir_all(bin);
     let Ok(new) = std::fs::read(&src) else { return };
-    for name in ["mfld.exe", "manifold.exe", "cmux.exe", "claude.exe"] {
+    for name in TOOLS {
         let to = bin.join(name);
         if std::fs::read(&to).is_ok_and(|old| old == new) {
             continue;
@@ -305,6 +306,28 @@ fn install_tools(bin: &Path) {
         let _ = std::fs::copy(&src, &to);
         let _ = std::fs::remove_file(&old);
     }
+    // Commands an earlier version put here.
+    for f in std::fs::read_dir(bin).into_iter().flatten().flatten() {
+        if !TOOLS.iter().any(|t| f.file_name().eq_ignore_ascii_case(t)) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+/// The installer can leave a note naming the folder of an earlier version. Its sessions and
+/// settings move over once, before anything opens them.
+fn adopt(note: &Path, to: &Path) -> std::io::Result<()> {
+    let Ok(from) = std::fs::read_to_string(note) else { return Ok(()) };
+    let from = Path::new(from.trim());
+    if from.is_dir() && !to.exists() {
+        std::fs::rename(from, to)?;
+    }
+    std::fs::remove_file(note)
+}
+
+fn tell(text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION};
+    unsafe { MessageBoxW(None, &windows::core::HSTRING::from(text), windows::core::w!("Manifold"), MB_ICONINFORMATION) };
 }
 
 fn open_path(core: &Arc<Core>, args: &[String], cwd: &str) {
@@ -344,18 +367,23 @@ fn main() {
         return;
     }
     // Set together by the tests, so they never touch the real session.
-    let test_dir = std::env::var_os("CMUX_DATA_DIR").map(PathBuf::from);
+    let test_dir = std::env::var_os("MANIFOLD_DATA_DIR").map(PathBuf::from);
     let isolated = test_dir.is_some();
     let data_dir = test_dir.unwrap_or_else(|| {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(config::home).join("cmux-win")
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(config::home).join("Manifold")
     });
-    let pipe = match std::env::var("CMUX_APP_PIPE") {
+    let note = std::env::current_exe().map(|e| e.with_file_name("move-data-from.txt")).unwrap_or_default();
+    if !isolated && adopt(&note, &data_dir).is_err() {
+        tell("An earlier Manifold window is still open. Close it, then start Manifold again to bring your sessions over.");
+        return;
+    }
+    let pipe = match std::env::var("MANIFOLD_APP_PIPE") {
         Ok(p) if isolated => p,
         _ => server::default_pipe(),
     };
     let webview_args = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok().filter(|_| isolated);
-    cmux_core::core::scrub_environment();
-    for k in ["CMUX_DATA_DIR", "CMUX_APP_PIPE"] {
+    manifold_core::core::scrub_environment();
+    for k in ["MANIFOLD_DATA_DIR", "MANIFOLD_APP_PIPE"] {
         std::env::remove_var(k);
     }
 
@@ -470,4 +498,28 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("Manifold could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_moves_once() {
+        let d = std::env::temp_dir().join(format!("manifold-adopt-{}", std::process::id()));
+        let (note, old, new) = (d.join("note.txt"), d.join("old"), d.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("a"), "x").unwrap();
+        adopt(&note, &new).unwrap();
+        assert!(!new.exists(), "no note, no move");
+        std::fs::write(&note, format!("{}\r\n", old.display())).unwrap();
+        // Still in use: nothing changes and the note stays for the next start.
+        let held = std::fs::File::open(old.join("a")).unwrap();
+        assert!(adopt(&note, &new).is_err());
+        assert!(note.exists() && old.join("a").exists());
+        drop(held);
+        adopt(&note, &new).unwrap();
+        assert!(new.join("a").exists() && !old.exists() && !note.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

@@ -8,7 +8,7 @@ const strip = (a) => a.js(`[...document.querySelectorAll(".agents button")].map(
 const rows = (a) => a.js(`document.querySelectorAll(".agents .agent").length`);
 const tests = {
   "a line for each, details on click, folds when done": async (a) => {
-    await a.until("prompt", async () => (await a.cmux(["read-screen"])).includes("PS "));
+    await a.until("prompt", async () => (await a.mfld(["read-screen"])).includes("PS "));
     await sleep(400);
     const id = (await a.rpc("surface.current")).surface_id;
     const tall = (await a.rpc("surface.health")).size.rows;
@@ -57,8 +57,8 @@ const tests = {
 };
 if (process.argv[3] === "real") tests["real subagents"] = async (a) => {
   const ask = "Start two subagents in parallel. One reads README.md in this folder and explains in five sentences what the project is. The other reads LICENSE and explains it in five sentences. Then answer with one sentence.";
-  await a.cmux(["send", "--paste", `cd '${root}'; claude '${ask}' --model haiku --allowedTools Read Agent`]);
-  await a.cmux(["send-key", "enter"]);
+  await a.mfld(["send", "--paste", `cd '${root}'; claude '${ask}' --model haiku --allowedTools Read Agent`]);
+  await a.mfld(["send-key", "enter"]);
   await a.until("two lines", async () => (await rows(a)) === 2, 60000);
   await a.until("their work", async () => (await strip(a)).some((t) => /Reading (README\.md|LICENSE)/.test(t)), 40000);
   console.log((await strip(a)).map((x) => "      " + x).join("\n"));
@@ -66,12 +66,12 @@ if (process.argv[3] === "real") tests["real subagents"] = async (a) => {
   await a.until("folded", async () => (await strip(a))[0]?.startsWith("2 subagents finished"), 90000);
   await a.until("turn over", async () => (await a.rpc("surface.list")).surfaces[0].agent?.lifecycle === "idle", 60000);
   await sleep(500);
-  await a.until("all reports in", async () => /README[^]*LICENSE/.test(await a.cmux(["read-screen", "--scrollback"])), 30000);
+  await a.until("all reports in", async () => /README[^]*LICENSE/.test(await a.mfld(["read-screen", "--scrollback"])), 30000);
   await sleep(2500);
   assert((await strip(a)).length === 1, "gone before the next message");
   await a.shot(join(shots, "subagents-real-done.png"));
-  await a.cmux(["send", "Reply with exactly: pong"]);
-  await a.cmux(["send-key", "enter"]);
+  await a.mfld(["send", "Reply with exactly: pong"]);
+  await a.mfld(["send-key", "enter"]);
   await a.until("cleared", async () => (await strip(a)).length === 0, 30000);
 };
 await suite("subagents", { profile: process.argv[2] ?? "debug", config: { terminal: { shell: "powershell" }, notifications: { desktop: false } } }, tests);

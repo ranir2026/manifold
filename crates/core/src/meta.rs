@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn reads_branch_and_worktree() {
-        let d = std::env::temp_dir().join(format!("cmux-git-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("manifold-git-{}", std::process::id()));
         std::fs::create_dir_all(d.join("r/.git/worktrees/w")).unwrap();
         std::fs::create_dir_all(d.join("r/sub")).unwrap();
         std::fs::create_dir_all(d.join("w")).unwrap();

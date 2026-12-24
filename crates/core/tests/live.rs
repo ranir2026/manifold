@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use cmux_core::config::{Config, Shell};
-use cmux_core::Core;
+use manifold_core::config::{Config, Shell};
+use manifold_core::Core;
 use serde_json::{json, Value};
 
 static N: AtomicUsize = AtomicUsize::new(0);
@@ -27,12 +27,12 @@ impl T {
         let mut c = Config::default();
         c.terminal.shell = Shell::Named(shell.into());
         c.sidebar.show_pull_requests = false;
-        let pipe = format!(r"\\.\pipe\cmux-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst));
+        let pipe = format!(r"\\.\pipe\manifold-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst));
         T { core: Core::new(dir.clone(), dir.join("bin"), pipe, c), dir }
     }
     fn new(shell: &str) -> T {
         let dir = std::env::temp_dir()
-            .join(format!("cmux-live-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+            .join(format!("manifold-live-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir_all(&dir).unwrap();
         let t = T::at(dir, shell);
         t.core.ensure_workspace().unwrap();
@@ -75,7 +75,7 @@ fn cmd_runs_and_reports_directory() {
 fn powershell_prompt_reports_directory_and_env() {
     let t = T::new("powershell");
     t.wait_text(json!({}), "PS ");
-    t.call("surface.send_text", json!({ "text": "cd C:\\Windows\n\"id=$env:CMUX_SURFACE_ID\"\n" }));
+    t.call("surface.send_text", json!({ "text": "cd C:\\Windows\n\"id=$env:MANIFOLD_SURFACE_ID\"\n" }));
     let id = t.call("surface.current", json!({}))["surface_id"].as_str().unwrap().to_string();
     t.wait_text(json!({}), &format!("id={id}"));
     t.wait("cwd", || t.call("workspace.list", json!({}))["workspaces"][0]["current_directory"] == "C:\\Windows");
@@ -83,7 +83,7 @@ fn powershell_prompt_reports_directory_and_env() {
 
 #[test]
 fn git_bash_reports_directory() {
-    if !cmux_core::shell::available().contains(&"bash".to_string()) {
+    if !manifold_core::shell::available().contains(&"bash".to_string()) {
         return;
     }
     let t = T::new("bash");
@@ -366,9 +366,9 @@ fn renderer_attaches_without_losing_output() {
 #[test]
 fn pipe_speaks_json_lines() {
     let t = T::new("cmd");
-    cmux_core::server::serve(t.core.clone()).unwrap();
+    manifold_core::server::serve(t.core.clone()).unwrap();
     // The name is taken now, so a second app must fail instead of sharing it.
-    assert!(cmux_core::server::serve(t.core.clone()).is_err());
+    assert!(manifold_core::server::serve(t.core.clone()).is_err());
     let open = || {
         let f = std::fs::OpenOptions::new().read(true).write(true).open(&t.core.pipe).unwrap();
         (BufReader::new(f.try_clone().unwrap()), f)

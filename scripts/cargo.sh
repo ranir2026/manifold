@@ -18,13 +18,15 @@ done
 if [ "$code" = 0 ] && [ "$1" = build ]; then
   dir=debug; case " $* " in *" --release "*) dir=release;; esac
   code=1
+  node scripts/scrub.mjs "$dir"
   for round in 1 2 3 4 5 6; do
     bad=
     "target/$dir/mfld.exe" version >/dev/null 2>&1 || { bad="mfld.exe"; touch crates/cli/src/main.rs; }
-    "target/$dir/cmux-app.exe" --version >/dev/null 2>&1 || { bad="$bad cmux-app.exe"; touch src-tauri/src/main.rs; }
+    "target/$dir/manifold-app.exe" --version >/dev/null 2>&1 || { bad="$bad manifold-app.exe"; touch src-tauri/src/main.rs; }
     [ -z "$bad" ] && { code=0; echo "Both programs start."; break; }
     echo ">> blocked: $bad; relinking (round $round)"
     cargo "$@" 2>&1 | tail -1
+    node scripts/scrub.mjs "$dir"
   done
 fi
 rm -f "$log"

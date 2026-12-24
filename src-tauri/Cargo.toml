@@ -1,5 +1,5 @@
 [package]
-name = "cmux-app"
+name = "manifold-app"
 description = "Manifold"
 version.workspace = true
 edition.workspace = true
@@ -13,7 +13,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-cmux-core = { path = "../crates/core" }
+manifold-core = { path = "../crates/core" }
 tauri = { version = "2", features = ["unstable", "devtools"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }

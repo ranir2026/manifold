@@ -436,45 +436,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "cmux-app"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "cmux-core",
- "parking_lot",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-single-instance",
- "tauri-winrt-notification",
- "webview2-com",
- "windows 0.62.2",
- "windows-core 0.62.2",
-]
-
-[[package]]
-name = "cmux-cli"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "serde_json",
-]
-
-[[package]]
-name = "cmux-core"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "parking_lot",
- "serde",
- "serde_json",
- "uuid",
- "vt100",
- "windows 0.62.2",
-]
-
-[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1828,6 +1789,45 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "manifold-app"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "manifold-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-single-instance",
+ "tauri-winrt-notification",
+ "webview2-com",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
+name = "manifold-cli"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde_json",
+]
+
+[[package]]
+name = "manifold-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "uuid",
+ "vt100",
+ "windows 0.62.2",
+]
 
 [[package]]
 name = "markup5ever"

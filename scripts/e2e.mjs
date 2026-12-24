@@ -1,5 +1,5 @@
 // Drives the real app in an isolated profile: its own data folder, pipe and config.
-// The user's session, settings and running cmux are never touched.
+// The user's session, settings and running app are never touched.
 import { execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,18 +12,18 @@ export class App {
   constructor({ profile = "debug", config = {}, port = 9300 + Math.floor(Math.random() * 500) } = {}) {
     this.bin = join(root, "target", profile);
     this.port = port;
-    this.dir = mkdtempSync(join(tmpdir(), "cmux-e2e-"));
-    this.pipe = `\\\\.\\pipe\\cmux-e2e-${process.pid}-${port}`;
-    this.cfg = join(this.dir, "cmux.json");
+    this.dir = mkdtempSync(join(tmpdir(), "manifold-e2e-"));
+    this.pipe = `\\\\.\\pipe\\manifold-e2e-${process.pid}-${port}`;
+    this.cfg = join(this.dir, "manifold.json");
     writeFileSync(this.cfg, JSON.stringify({ terminal: { shell: "cmd" }, notifications: { desktop: false }, ...config, automation: { phoneAccess: false, ...config.automation } }));
   }
   async start(extraEnv = {}) {
-    const env = { ...process.env, CMUX_DATA_DIR: join(this.dir, "data"), CMUX_APP_PIPE: this.pipe, CMUX_CONFIG_PATH: this.cfg,
+    const env = { ...process.env, MANIFOLD_DATA_DIR: join(this.dir, "data"), MANIFOLD_APP_PIPE: this.pipe, MANIFOLD_CONFIG_PATH: this.cfg,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${this.port}`, ...extraEnv };
-    this.proc = spawn(join(this.bin, "cmux-app.exe"), [], { env, stdio: "ignore", cwd: this.dir });
+    this.proc = spawn(join(this.bin, "manifold-app.exe"), [], { env, stdio: "ignore", cwd: this.dir });
     this.gone = new Promise((r) => this.proc.once("exit", r));
     this.proc.once("error", (e) => { this.failed = e; });
-    await this.until("the pipe", async () => (await this.cmux(["ping"])).trim() === "PONG", 20000);
+    await this.until("the pipe", async () => (await this.mfld(["ping"])).trim() === "PONG", 20000);
     await this.until("the page", async () => {
       const pages = await (await fetch(`http://127.0.0.1:${this.port}/json`)).json();
       const p = pages.find((x) => x.url.includes("tauri.localhost") || x.url.includes("localhost:1437"));
@@ -33,17 +33,17 @@ export class App {
     }, 20000);
     await this.until("the first pane", () => this.js(`!!document.querySelector(".pane .tab")`));
   }
-  /** Run the real CLI, outside any cmux terminal unless env says otherwise. */
-  cmux(args, env = {}) {
-    const clean = { ...process.env, CMUX_SOCKET_PATH: this.pipe, ...env };
-    for (const k of ["CMUX_SURFACE_ID", "CMUX_WORKSPACE_ID"]) if (!(k in env)) delete clean[k];
+  /** Run the real CLI, outside any Manifold terminal unless env says otherwise. */
+  mfld(args, env = {}) {
+    const clean = { ...process.env, MANIFOLD_SOCKET_PATH: this.pipe, ...env };
+    for (const k of ["MANIFOLD_SURFACE_ID", "MANIFOLD_WORKSPACE_ID"]) if (!(k in env)) delete clean[k];
     return new Promise((ok, no) => {
       const p = execFile(join(this.bin, "mfld.exe"), args, { env: clean, maxBuffer: 1 << 26, timeout: 40000 }, (e, out, err) =>
         e ? no(new Error(`mfld ${args.join(" ")}: ${err || e.message}`)) : ok(out.replace(/\r\n/g, "\n")));
       p.stdin.end();
     });
   }
-  async rpc(method, params = {}) { return JSON.parse(await this.cmux(["rpc", method, JSON.stringify(params)])); }
+  async rpc(method, params = {}) { return JSON.parse(await this.mfld(["rpc", method, JSON.stringify(params)])); }
   async js(expression) {
     const r = await this.page("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);

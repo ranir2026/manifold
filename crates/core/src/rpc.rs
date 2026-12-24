@@ -1,4 +1,4 @@
-//! The method table. Names follow cmux's v2 socket API.
+//! The method table.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -207,7 +207,7 @@ impl Core {
         match method {
             "system.ping" => Ok(json!({ "pong": true })),
             "system.capabilities" => Ok(json!({
-                "protocol": 2, "app": "cmux-win", "version": env!("CARGO_PKG_VERSION"), "methods": METHODS,
+                "protocol": 2, "app": "manifold", "version": env!("CARGO_PKG_VERSION"), "methods": METHODS,
             })),
             "system.identify" => {
                 let st = self.state.lock();

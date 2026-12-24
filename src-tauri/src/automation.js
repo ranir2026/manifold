@@ -1,6 +1,6 @@
 // Runs inside the page, once per command. Refs live on the window until the page navigates.
-const cmux = (() => {
-  const store = (window.__cmux ??= { n: 0, refs: new Map(), ids: new WeakMap() });
+const manifold = (() => {
+  const store = (window.__manifold ??= { n: 0, refs: new Map(), ids: new WeakMap() });
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 

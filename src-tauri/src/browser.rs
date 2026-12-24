@@ -6,9 +6,9 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use cmux_core::core::{fail, NewSurface};
-use cmux_core::model::Kind;
-use cmux_core::{Core, RpcError, RpcResult};
+use manifold_core::core::{fail, NewSurface};
+use manifold_core::model::Kind;
+use manifold_core::{Core, RpcError, RpcResult};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -99,7 +99,7 @@ impl Browsers {
         self.app.get_webview(&label(surface))
     }
 
-    fn update(&self, surface: &str, f: impl FnOnce(&mut cmux_core::model::Surface)) {
+    fn update(&self, surface: &str, f: impl FnOnce(&mut manifold_core::model::Surface)) {
         if let Some(s) = self.core.state.lock().surface_mut(surface) {
             f(s);
         }
@@ -396,7 +396,7 @@ impl Browsers {
 
     /// Call one function of automation.js.
     fn js(&self, v: &Webview, func: &str, args: Value) -> RpcResult {
-        self.eval(v, format!("(() => {{ {LIB}\n return cmux.{func}(...{args}); }})()"))
+        self.eval(v, format!("(() => {{ {LIB}\n return manifold.{func}(...{args}); }})()"))
     }
 
     fn user_is_here(&self, surface: &str) -> bool {

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use cmux_core::model::Notification;
-use cmux_core::Core;
+use manifold_core::model::Notification;
+use manifold_core::Core;
 use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tauri_winrt_notification::{Sound, Toast};
@@ -11,7 +11,7 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 
-const APP_ID: PCWSTR = w!("CmuxWin.App");
+const APP_ID: PCWSTR = w!("Manifold.App");
 
 /// Windows drops notifications from ids it does not know; this gives ours a name.
 pub fn register() {
@@ -20,7 +20,7 @@ pub fn register() {
         let _ = SetCurrentProcessExplicitAppUserModelID(APP_ID);
         let _ = RegSetKeyValueW(
             HKEY_CURRENT_USER,
-            w!("Software\\Classes\\AppUserModelId\\CmuxWin.App"),
+            w!("Software\\Classes\\AppUserModelId\\Manifold.App"),
             w!("DisplayName"),
             REG_SZ.0,
             Some(name.as_ptr() as *const _),
@@ -33,7 +33,7 @@ pub fn show(app: &AppHandle, n: &Notification, sound: bool) {
     let (app, n) = (app.clone(), n.clone());
     std::thread::spawn(move || {
         let id = n.id.clone();
-        let mut t = Toast::new("CmuxWin.App")
+        let mut t = Toast::new("Manifold.App")
             .title(&n.title)
             .sound(sound.then_some(Sound::Default))
             .on_activated(move |_| {

@@ -12,25 +12,25 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
   "claude's full-screen interface draws": async (a) => {
     const dir = join(a.dir, "proj");
     mkdirSync(dir);
-    await a.until("prompt", async () => (await a.cmux(["read-screen"])).includes("PS "));
-    await a.cmux(["send", `cd '${dir}'; claude\\n`]);
-    await a.until("a screen", async () => /trust|Claude Code/i.test((await a.cmux(["read-screen"])).split("claude").slice(1).join("claude")), 20000);
-    await a.until("the right folder", async () => (await a.cmux(["read-screen"])).includes("Trust this folder?") && !(await a.cmux(["read-screen"])).includes("Illegal characters"));
+    await a.until("prompt", async () => (await a.mfld(["read-screen"])).includes("PS "));
+    await a.mfld(["send", `cd '${dir}'; claude\\n`]);
+    await a.until("a screen", async () => /trust|Claude Code/i.test((await a.mfld(["read-screen"])).split("claude").slice(1).join("claude")), 20000);
+    await a.until("the right folder", async () => (await a.mfld(["read-screen"])).includes("Trust this folder?") && !(await a.mfld(["read-screen"])).includes("Illegal characters"));
     await sleep(500);
     await a.shot(join(shots, "claude-screen.png"));
-    await a.cmux(["send-key", "escape"]);
+    await a.mfld(["send-key", "escape"]);
     await sleep(500);
-    await a.cmux(["send-key", "ctrl-c"]);
+    await a.mfld(["send-key", "ctrl-c"]);
     await sleep(300);
-    await a.cmux(["send-key", "ctrl-c"]);
-    await a.until("back at the prompt", async () => /PS [^\n]*>\s*$/.test(await a.cmux(["read-screen"])));
+    await a.mfld(["send-key", "ctrl-c"]);
+    await a.until("back at the prompt", async () => /PS [^\n]*>\s*$/.test(await a.mfld(["read-screen"])));
   },
   "a toast reaches Windows": async (a) => {
     // The pane being watched makes no toast, so aim at one that is not.
-    await a.cmux(["new-workspace", "--name", "elsewhere"]);
-    await a.cmux(["notify", "--workspace", "workspace:2", "--title", "cmux test", "--body", "Toast check"]);
-    await a.until("toast in Windows' history", () => ps(`${history} ($h.GetHistory('CmuxWin.App') | ForEach-Object { $_.Content.InnerText }) -join '|'`).includes("cmux test"), 10000);
-    ps(`${history} $h.Clear('CmuxWin.App')`);
+    await a.mfld(["new-workspace", "--name", "elsewhere"]);
+    await a.mfld(["notify", "--workspace", "workspace:2", "--title", "manifold test", "--body", "Toast check"]);
+    await a.until("toast in Windows' history", () => ps(`${history} ($h.GetHistory('Manifold.App') | ForEach-Object { $_.Content.InnerText }) -join '|'`).includes("manifold test"), 10000);
+    ps(`${history} $h.Clear('Manifold.App')`);
   },
   "events stream": async (a) => {
     const seen = new Promise((ok) => {
@@ -41,11 +41,11 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
       });
     });
     await sleep(300);
-    await a.cmux(["notify", "--title", "evt", "--desktop", "false"]);
+    await a.mfld(["notify", "--title", "evt", "--desktop", "false"]);
     assert(await Promise.race([seen, sleep(5000).then(() => false)]), "no event arrived");
   },
   "quitting with a busy agent asks, and reopening resumes it": async (a) => {
-    await a.cmux(["select-workspace", "workspace:1"]);
+    await a.mfld(["select-workspace", "workspace:1"]);
     const s = (await a.rpc("surface.current")).surface_id;
     for (const event of ["session-start", "prompt-submit"]) await a.rpc("agent.hook", { event, surface_id: s, payload: { session_id: id } });
     await a.until("spinner", () => a.js(`!!document.querySelector(".ws.on .spin")`));
@@ -61,10 +61,10 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
   "a broken config keeps the app running and says why": async (a) => {
     writeFileSync(a.cfg, "{ nope");
     let said = "";
-    await a.cmux(["config", "reload"]).catch((e) => { said = e.message; });
-    assert(said.includes("cmux.json"), said);
+    await a.mfld(["config", "reload"]).catch((e) => { said = e.message; });
+    assert(said.includes("manifold.json"), said);
     writeFileSync(a.cfg, `{ // fine\n "terminal": { "fontSize": 18, }, }`);
-    await a.cmux(["config", "reload"]);
+    await a.mfld(["config", "reload"]);
     await a.until("bigger font", async () => (await a.rpc("surface.health")).size.cols < 110);
   },
 });

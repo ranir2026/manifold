@@ -432,7 +432,7 @@ impl State {
                 .as_deref()
                 .and_then(|s| self.surface(s))
                 .map(|s| s.display_title())
-                .unwrap_or_else(|| "cmux".into());
+                .unwrap_or_else(|| "Manifold".into());
         }
         self.notifications.push(n);
         let extra = self.notifications.len().saturating_sub(MAX_NOTIFICATIONS);

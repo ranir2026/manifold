@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn follows_a_round() {
-        let root = std::env::temp_dir().join(format!("cmux-agents-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("manifold-agents-{}", std::process::id()));
         let dir = root.join("s").join("subagents");
         std::fs::create_dir_all(&dir).unwrap();
         let main = root.join("s.jsonl").to_string_lossy().into_owned();

@@ -27,10 +27,10 @@ fn real_claude() -> Option<PathBuf> {
 }
 
 /// Hooks for one Claude launch. Tool hooks run in the background so they cost a turn nothing.
-pub fn hook_settings(cmux: &str) -> Value {
+pub fn hook_settings(manifold: &str) -> Value {
     let hook = |event: &str, background: bool| {
         // The exec form (`args`) starts mfld.exe directly instead of through Git Bash each time.
-        let mut h = json!({ "type": "command", "command": cmux, "args": ["hooks", "claude", event], "timeout": 10 });
+        let mut h = json!({ "type": "command", "command": manifold, "args": ["hooks", "claude", event], "timeout": 10 });
         if background {
             h["async"] = json!(true);
         }
@@ -72,7 +72,7 @@ fn phone(config: &Value) -> Value {
 }
 
 fn app_config() -> Value {
-    let pipe = std::env::var("CMUX_SOCKET_PATH").ok().filter(|p| !p.is_empty()).unwrap_or_else(crate::client::default_pipe);
+    let pipe = std::env::var("MANIFOLD_SOCKET_PATH").ok().filter(|p| !p.is_empty()).unwrap_or_else(crate::client::default_pipe);
     Client::open(&pipe).and_then(|mut c| c.call("config.get", json!({}))).map(|v| v["config"].clone()).unwrap_or_default()
 }
 
@@ -147,7 +147,7 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
         return 127;
     };
     let env = |k: &str| std::env::var(k).unwrap_or_default();
-    let ours = !env("CMUX_SURFACE_ID").is_empty() && env("CMUX_CLAUDE_HOOKS_DISABLED") != "1";
+    let ours = !env("MANIFOLD_SURFACE_ID").is_empty() && env("MANIFOLD_CLAUDE_HOOKS_DISABLED") != "1";
     let print = if is_print(&args) { "1" } else { "0" };
     let mut settings = hook_settings(&own_path());
     if ours && !is_print(&args) && !passes(&args) {
@@ -157,14 +157,14 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
     // Batch files re-parse their arguments, which mangles inline JSON; hand those a file.
     if real.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd")) && ours {
         if let Some(v) = args.get(1).filter(|_| args[0] == "--settings").cloned() {
-            let f = std::env::temp_dir().join(format!("cmux-claude-{}.json", env("CMUX_SURFACE_ID")));
+            let f = std::env::temp_dir().join(format!("manifold-claude-{}.json", env("MANIFOLD_SURFACE_ID")));
             if std::fs::write(&f, v.to_string_lossy().as_bytes()).is_ok() {
                 args[1] = f.into();
             }
         }
     }
     ignore_ctrl_c();
-    match Command::new(&real).args(&args).env("CMUX_CLAUDE_PRINT", print).status() {
+    match Command::new(&real).args(&args).env("MANIFOLD_CLAUDE_PRINT", print).status() {
         Ok(s) => s.code().unwrap_or(1),
         Err(e) => {
             eprintln!("manifold: cannot start {}: {e}", real.display());
@@ -191,9 +191,9 @@ pub fn hook(pipe: &str, event: &str) {
     let mut input = String::new();
     let _ = std::io::stdin().take(8 << 20).read_to_string(&mut input);
     let payload: Value = serde_json::from_str(&input).unwrap_or_else(|_| json!({}));
-    let Ok(surface) = std::env::var("CMUX_SURFACE_ID") else { return };
+    let Ok(surface) = std::env::var("MANIFOLD_SURFACE_ID") else { return };
     let Ok(mut c) = Client::open(pipe) else { return };
-    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
+    let quiet = std::env::var("MANIFOLD_CLAUDE_PRINT").is_ok_and(|v| v == "1");
     let reply = c.call(
         "agent.hook",
         json!({ "agent": "claude", "event": event, "surface_id": surface, "print": quiet, "payload": slim(payload) }),
@@ -242,10 +242,10 @@ mod tests {
 
     #[test]
     fn adds_hooks_and_keeps_arguments() {
-        let out = build_args(args(&["--resume", "abc", "fix it"]), hook_settings("cmux"));
+        let out = build_args(args(&["--resume", "abc", "fix it"]), hook_settings("manifold"));
         assert_eq!(out[2..], args(&["--resume", "abc", "fix it"])[..]);
         let s = settings(&out);
-        assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["command"], "cmux");
+        assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["command"], "manifold");
         assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["args"], json!(["hooks", "claude", "stop"]));
         assert_eq!(s["hooks"]["PostToolUse"][0]["hooks"][0]["async"], true);
     }
@@ -268,7 +268,7 @@ mod tests {
         let more = phone(&json!({ "automation": { "phoneAccess": true } }));
         assert_eq!(more["remoteControlAtStartup"], true);
         // The user's own choice on the command line wins.
-        let s = settings(&build_args(args(&["--settings", r#"{"agentPushNotifEnabled":true}"#]), merge_settings(hook_settings("cmux"), more)));
+        let s = settings(&build_args(args(&["--settings", r#"{"agentPushNotifEnabled":true}"#]), merge_settings(hook_settings("manifold"), more)));
         assert_eq!((&s["agentPushNotifEnabled"], &s["inputNeededNotifEnabled"]), (&json!(true), &json!(false)));
         let loud = phone(&json!({ "automation": { "phoneAccess": true, "phoneNotifications": true } }));
         assert_eq!(loud, json!({ "remoteControlAtStartup": true }));
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn management_commands_pass_through() {
         for c in ["mcp", "--version", "update", "-h"] {
-            assert_eq!(build_args(args(&[c]), hook_settings("cmux")), args(&[c]));
+            assert_eq!(build_args(args(&[c]), hook_settings("manifold")), args(&[c]));
         }
     }
 
@@ -287,13 +287,13 @@ mod tests {
     fn merges_user_settings() {
         let user = r#"{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}"#;
         for a in [args(&["--settings", user, "hi"]), args(&[&format!("--settings={user}"), "hi"])] {
-            let out = build_args(a, hook_settings("cmux"));
+            let out = build_args(a, hook_settings("manifold"));
             let s = settings(&out);
             assert_eq!(s["model"], "x");
             assert_eq!(s["hooks"]["Stop"].as_array().unwrap().len(), 2);
             assert_eq!(out[2..], args(&["hi"])[..]);
         }
         let bad = args(&["--settings", "no-such-file.json"]);
-        assert_eq!(build_args(bad.clone(), hook_settings("cmux")), bad);
+        assert_eq!(build_args(bad.clone(), hook_settings("manifold")), bad);
     }
 }

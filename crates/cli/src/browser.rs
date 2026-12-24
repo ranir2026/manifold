@@ -60,7 +60,7 @@ pub fn run(c: &mut Client, mut a: Args) -> Res<()> {
             }
             // Split from the caller's terminal, not from whatever has focus.
             if p["surface_id"].is_null() {
-                if let Ok(s) = std::env::var("CMUX_SURFACE_ID") {
+                if let Ok(s) = std::env::var("MANIFOLD_SURFACE_ID") {
                     p["surface_id"] = json!(s);
                 }
             }

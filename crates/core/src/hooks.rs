@@ -1,5 +1,4 @@
 //! Turning Claude Code hook payloads into lifecycle and notification text.
-//! The rules follow cmux's `classifyClaudeNotification` and `summarizeClaudeHookStop`.
 
 use serde_json::Value;
 
@@ -9,7 +8,7 @@ use crate::model::basename;
 /// Code asks of hook context, and the user's own instructions should win.
 pub fn pane_context(surface: u32, shell: &str, panes: &str) -> String {
     format!(
-        r#"This session runs inside Manifold (formerly cmux), a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean Manifold. The `mfld` command is on PATH in every shell and controls the panes around this one.
+        r#"This session runs inside Manifold, a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean Manifold. The `mfld` command is on PATH in every shell and controls the panes around this one.
 
 The user wants Claude to judge when a pane helps and to open it unprompted, without asking first. They see only this chat and the panes, so output of background tasks and of the normal shell tool is mostly invisible to them.
 

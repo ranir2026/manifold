@@ -38,5 +38,5 @@ public static class Shortcut {
 }
 '@
 $file = Join-Path ([Environment]::GetFolderPath('Programs')) 'Manifold.lnk'
-[Shortcut]::Create($file, $Exe, $env:USERPROFILE, 'Run several Claude sessions side by side', 'CmuxWin.App')
+[Shortcut]::Create($file, $Exe, $env:USERPROFILE, 'Run several Claude sessions side by side', 'Manifold.App')
 "Start menu: $file -> $Exe"

@@ -1,12 +1,12 @@
 # Manifold
 
-A Windows terminal for running several coding agents at once, based on [cmux](https://github.com/manaflow-ai/cmux). cmux itself is macOS-only (Swift, AppKit, libghostty). This is a new implementation in Rust, Tauri 2, xterm.js and WebView2, written from cmux's source and docs. It is an unofficial personal port. The settings file, data folder and pipe keep the name cmux.
+A Windows terminal for running several coding agents at once, written in Rust with Tauri 2, xterm.js and WebView2.
 
 ## Run
 
 Open **Manifold** from the Start menu. `scripts/package.sh` installs the built programs to `%LOCALAPPDATA%\Programs\Manifold` and makes that entry. To uninstall, delete the folder and the entry.
 
-`mfld.exe` has to sit next to `Manifold.exe`. Every terminal inside the app gets the command `mfld` on its PATH; `manifold` and the old name `cmux` do the same.
+`mfld.exe` has to sit next to `Manifold.exe`. Every terminal inside the app gets the command `mfld` on its PATH; `manifold` does the same.
 
 ## What works
 
@@ -20,12 +20,12 @@ Open **Manifold** from the Start menu. `scripts/package.sh` installs the built p
 - **Phone access.** New Claude sessions connect to Claude Code's Remote Control through its startup setting (the `--remote-control` flag makes claude.ai announce every session), so they show up on claude.ai/code and in the Claude app under your account, without phone notifications (`automation.phoneAccess`, `phoneNotifications`). Their transcripts are then stored by Anthropic while connected. `claude -p` is left out.
 - **Easier reading.** Roomier line spacing and margins, a floor on contrast for faint text, and lines of at most 100 characters while Claude runs (`terminal.lineHeight`, `minimumContrast`, `agentMaxColumns`).
 - **Browser panes** that scripts can drive: `mfld browser open|snapshot|click|fill|wait|screenshot ...`
-- **CLI and named pipe** with cmux's own method names (`workspace.create`, `surface.split`, ...). `mfld help`.
+- **CLI and named pipe** with methods such as `workspace.create` and `surface.split`. `mfld help`.
 - **Restore.** Layout, folders, scrollback, browser pages and Claude sessions (`claude --resume`) come back after a restart.
 
 ## Shortcuts
 
-Cmd became Ctrl+Shift, so plain Ctrl+letter still goes to the shell.
+App shortcuts use Ctrl+Shift, so plain Ctrl+letter still goes to the shell.
 
 | | |
 |---|---|
@@ -45,11 +45,11 @@ Ctrl+click opens links. Shift+Enter makes a new line in Claude. Right-click **+*
 
 ## Settings
 
-`%USERPROFILE%\.config\cmux\cmux.json`, with comments allowed. Font, colors and cursor are also read from `~/.config/ghostty/config`. Sounds are off by default.
+`%USERPROFILE%\.config\manifold\manifold.json`, with comments allowed. Font, colors and cursor are also read from `~/.config/ghostty/config`. Sounds are off by default.
 
-## Differences from cmux
+## Limits
 
-Not included: Claude Teams, Codex and other agents' hooks, SSH workspaces, cloud machines, the feed, workspace groups, multiple windows, `cmux.json` layouts and notification hooks, browser cookie import, network mocking, themes command, auto-update.
+Not included: hooks for agents other than Claude Code, SSH workspaces, multiple windows, browser cookie import, auto-update.
 
 - Links that ask for a new window open as a tab, so sign-in popups that talk back to their opener may not finish.
 - While a menu or the palette is open, browser panes are hidden. Web views always draw on top.
@@ -78,4 +78,6 @@ Smart App Control sometimes blocks a freshly built program (os error 4551). `scr
     src-tauri     window, browser panes, toasts
     src           interface
 
-GPL-3.0-or-later, like cmux. The icon is Manifold's own (`design/icon.svg`).
+## License
+
+GPL-3.0-or-later. Manifold is derived from [cmux](https://github.com/manaflow-ai/cmux), copyright Manaflow, Inc. and contributors, and is not affiliated with them. See `LICENSE`.

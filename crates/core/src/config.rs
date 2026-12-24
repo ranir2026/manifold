@@ -1,4 +1,4 @@
-//! `%USERPROFILE%\.config\cmux\cmux.json` (JSON with comments), plus the terminal look from a
+//! `%USERPROFILE%\.config\manifold\manifold.json` (JSON with comments), plus the terminal look from a
 //! Ghostty config when there is one.
 
 use std::collections::BTreeMap;
@@ -229,9 +229,9 @@ pub fn home() -> PathBuf {
 }
 
 pub fn config_path() -> PathBuf {
-    match std::env::var_os("CMUX_CONFIG_PATH") {
+    match std::env::var_os("MANIFOLD_CONFIG_PATH") {
         Some(p) if !p.is_empty() => p.into(),
-        _ => home().join(".config").join("cmux").join("cmux.json"),
+        _ => home().join(".config").join("manifold").join("manifold.json"),
     }
 }
 
@@ -362,9 +362,9 @@ mod tests {
 
     #[test]
     fn partial_and_broken_files() {
-        let dir = std::env::temp_dir().join(format!("cmux-cfg-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("manifold-cfg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("cmux.json");
+        let f = dir.join("manifold.json");
         std::fs::write(&f, "{\"terminal\":{\"fontSize\":20}}").unwrap();
         let (c, e) = load(&f);
         assert!(e.is_none());

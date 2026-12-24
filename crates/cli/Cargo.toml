@@ -1,5 +1,5 @@
 [package]
-name = "cmux-cli"
+name = "manifold-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

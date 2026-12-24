@@ -6,25 +6,25 @@ use crate::config::Shell;
 
 /// Wraps the user's prompt so each prompt also reports the directory (OSC 9;9).
 /// Passed inline because script files do not run under the default execution policy.
-const POWERSHELL_INIT: &str = "$global:__cmuxPrompt = $function:prompt; \
+const POWERSHELL_INIT: &str = "$global:__manifoldPrompt = $function:prompt; \
 function global:prompt { \
-$p = & $global:__cmuxPrompt; \
+$p = & $global:__manifoldPrompt; \
 $l = $executionContext.SessionState.Path.CurrentLocation; \
 $o = ''; \
 if ($l.Provider.Name -eq 'FileSystem') { $e = [string][char]27; $o = $e + ']9;9;' + $l.ProviderPath + $e + '\\' }; \
 $o + $p }";
 
-const BASH_INIT: &str = r#"# Written by cmux. Loads your own files, then reports the directory at each prompt.
+const BASH_INIT: &str = r#"# Written by Manifold. Loads your own files, then reports the directory at each prompt.
 [ -r /etc/profile ] && . /etc/profile
 if [ -r ~/.bash_profile ]; then . ~/.bash_profile
 elif [ -r ~/.bash_login ]; then . ~/.bash_login
 elif [ -r ~/.profile ]; then . ~/.profile
 elif [ -r ~/.bashrc ]; then . ~/.bashrc
 fi
-# Startup files rebuild PATH; the cmux tools go first again.
-[ -n "$CMUX_BIN_DIR" ] && PATH="$(cygpath -u "$CMUX_BIN_DIR"):$PATH"
-__cmux_prompt() { printf '\033]9;9;%s\033\\' "$(cygpath -w "$PWD")"; }
-PROMPT_COMMAND="__cmux_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+# Startup files rebuild PATH; its tools go first again.
+[ -n "$MANIFOLD_BIN_DIR" ] && PATH="$(cygpath -u "$MANIFOLD_BIN_DIR"):$PATH"
+__manifold_prompt() { printf '\033]9;9;%s\033\\' "$(cygpath -w "$PWD")"; }
+PROMPT_COMMAND="__manifold_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 "#;
 
 pub fn find_on_path(name: &str, skip: Option<&Path>) -> Option<PathBuf> {

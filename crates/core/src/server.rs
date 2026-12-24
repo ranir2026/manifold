@@ -25,7 +25,7 @@ pub fn default_pipe() -> String {
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    format!(r"\\.\pipe\cmux-{user}")
+    format!(r"\\.\pipe\manifold-{user}")
 }
 
 /// The default security of a named pipe lets only this user, SYSTEM and administrators write.

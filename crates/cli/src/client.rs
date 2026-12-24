@@ -20,7 +20,7 @@ pub fn default_pipe() -> String {
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    format!(r"\\.\pipe\cmux-{user}")
+    format!(r"\\.\pipe\manifold-{user}")
 }
 
 impl Client {

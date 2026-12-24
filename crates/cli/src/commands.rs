@@ -130,7 +130,7 @@ impl Args {
         }
     }
     pub fn workspace(&mut self) -> Res<Option<String>> {
-        Ok(self.opt("--workspace")?.or_else(|| env("CMUX_WORKSPACE_ID")))
+        Ok(self.opt("--workspace")?.or_else(|| env("MANIFOLD_WORKSPACE_ID")))
     }
     /// Explicit target first, then the terminal we were run in.
     fn target(&mut self) -> Res<Value> {
@@ -151,7 +151,7 @@ impl Args {
             p["workspace_id"] = json!(s);
         }
         if !explicit {
-            if let Some(s) = env("CMUX_SURFACE_ID") {
+            if let Some(s) = env("MANIFOLD_SURFACE_ID") {
                 p["surface_id"] = json!(s);
             }
         }
@@ -190,7 +190,7 @@ pub fn summary(v: &Value, ids: &Ids) -> String {
     parts.join(" ")
 }
 
-/// `\\n`, `\\r` and `\\t` as in cmux, except inside Windows paths, where `C:\\new` must stay a path.
+/// `\\n`, `\\r` and `\\t` become keys, except inside Windows paths, where `C:\\new` must stay a path.
 /// A `\\n` that ends the text always means Enter.
 fn unescape(s: &str) -> String {
     let (body, tail) = match s.strip_suffix("\\n").or_else(|| s.strip_suffix("\\r")) {
@@ -295,7 +295,7 @@ fn absolute(p: &str) -> Res<String> {
 pub fn run(argv: Vec<String>) -> Res<()> {
     let mut a = Args { rest: argv, json: false, ids: Ids::Refs };
     // Only options before the command are global here; text after it may look the same.
-    let mut pipe = env("CMUX_SOCKET_PATH").unwrap_or_else(default_pipe);
+    let mut pipe = env("MANIFOLD_SOCKET_PATH").unwrap_or_else(default_pipe);
     loop {
         match a.rest.first().map(String::as_str) {
             Some("--json") => {
@@ -372,7 +372,7 @@ pub fn run(argv: Vec<String>) -> Res<()> {
             return Ok(());
         }
         "identify" => {
-            let v = c.call("system.identify", json!({ "caller": { "surface_id": env("CMUX_SURFACE_ID") } }))?;
+            let v = c.call("system.identify", json!({ "caller": { "surface_id": env("MANIFOLD_SURFACE_ID") } }))?;
             println!("{}", serde_json::to_string_pretty(&v).unwrap());
             return Ok(());
         }
@@ -495,7 +495,7 @@ pub fn run(argv: Vec<String>) -> Res<()> {
                 None => a.next(),
             };
             // Closing by accident is worse than an extra word.
-            let w = w.or_else(|| if cmd == "close-workspace" { env("CMUX_WORKSPACE_ID") } else { None });
+            let w = w.or_else(|| if cmd == "close-workspace" { env("MANIFOLD_WORKSPACE_ID") } else { None });
             let w = w.ok_or("which workspace? use --workspace")?;
             (if cmd == "select-workspace" { "workspace.select" } else { "workspace.close" }, json!({ "workspace_id": w }))
         }
@@ -612,7 +612,7 @@ pub fn run(argv: Vec<String>) -> Res<()> {
             ("surface.rename", p)
         }
         "move-surface" | "reorder-surface" => {
-            let mut p = json!({ "surface_id": a.opt("--surface")?.or_else(|| env("CMUX_SURFACE_ID")) });
+            let mut p = json!({ "surface_id": a.opt("--surface")?.or_else(|| env("MANIFOLD_SURFACE_ID")) });
             if let Some(x) = a.opt("--pane")? {
                 p["target_pane_id"] = json!(x);
             }

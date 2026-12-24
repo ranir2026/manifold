@@ -1,4 +1,4 @@
-//! The Claude sessions that ran in cmux, kept after their terminal closes so they can be reopened.
+//! The Claude sessions that ran in Manifold, kept after their terminal closes so they can be reopened.
 //! Titles are the ones Claude Code writes into its own transcript as the talk develops.
 
 use std::io::{Read, Seek, SeekFrom};

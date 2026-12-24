@@ -1,6 +1,6 @@
-//! `mfld.exe`: the command line for a running Manifold window. `manifold` and `cmux` are the same program.
+//! `mfld.exe`: the command line for a running Manifold window. `manifold` is the same program.
 //!
-//! The same program copied to `claude.exe` is the Claude shim: it adds the cmux hooks to one
+//! The same program copied to `claude.exe` is the Claude shim: it adds our hooks to one
 //! launch with `--settings` and never edits the user's Claude configuration.
 
 mod browser;

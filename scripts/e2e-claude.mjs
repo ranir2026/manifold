@@ -10,23 +10,23 @@ const before = stamp();
 
 await suite("claude", { profile: process.argv[2] ?? "debug", config: { terminal: { shell: "powershell" }, notifications: { desktop: false } } }, {
   "the shim comes first and passes arguments through": async (a) => {
-    await a.until("prompt", async () => (await a.cmux(["read-screen"])).includes("PS "));
-    await a.cmux(["send", "(Get-Command claude).Source; claude --version\\n"]);
-    await a.until("version", async () => /\d+\.\d+\.\d+ \(Claude Code\)/.test(await a.cmux(["read-screen"])));
-    const t = (await a.cmux(["read-screen"])).replace(/\n/g, "");
+    await a.until("prompt", async () => (await a.mfld(["read-screen"])).includes("PS "));
+    await a.mfld(["send", "(Get-Command claude).Source; claude --version\\n"]);
+    await a.until("version", async () => /\d+\.\d+\.\d+ \(Claude Code\)/.test(await a.mfld(["read-screen"])));
+    const t = (await a.mfld(["read-screen"])).replace(/\n/g, "");
     assert(t.includes("data\\bin\\claude.exe"), t);
   },
-  "mfld, manifold and cmux are the same command": async (a) => {
-    await a.cmux(["send", "cls; foreach ($c in 'mfld','manifold','cmux') { \"$c -> $(& $c ping)\" }\\n"]);
-    await a.until("three answers", async () => { const t = await a.cmux(["read-screen"]); return ["mfld", "manifold", "cmux"].every((c) => t.includes(`${c} -> PONG`)); });
+  "mfld and manifold are the same command": async (a) => {
+    await a.mfld(["send", "cls; foreach ($c in 'mfld','manifold') { \"$c -> $(& $c ping)\" }\\n"]);
+    await a.until("both answers", async () => { const t = await a.mfld(["read-screen"]); return ["mfld", "manifold"].every((c) => t.includes(`${c} -> PONG`)); });
   },
   "a turn moves the sidebar from running to done": async (a) => {
     const dir = join(a.dir, "proj");
     mkdirSync(dir);
     const me = (await a.rpc("surface.current")).surface_ref;
-    await a.cmux(["send", "--paste", `cd '${dir}'; claude -p "Reply with exactly: pong" --model haiku`]);
-    await a.cmux(["send-key", "enter"]);
-    await a.cmux(["new-split", "right", "--focus", "true"]);
+    await a.mfld(["send", "--paste", `cd '${dir}'; claude -p "Reply with exactly: pong" --model haiku`]);
+    await a.mfld(["send-key", "enter"]);
+    await a.mfld(["new-split", "right", "--focus", "true"]);
     await a.until("running", async () => (await a.rpc("surface.list")).surfaces[0].agent?.lifecycle === "running", 40000);
     await a.shot(join(shots, "claude-running.png"));
     await a.until("done", async () => (await a.rpc("notification.list")).notifications.length > 0, 60000);
@@ -40,23 +40,23 @@ await suite("claude", { profile: process.argv[2] ?? "debug", config: { terminal:
   },
   "asked to show something long-running, Claude opens a pane by itself": async (a) => {
     // One wide pane, in a folder Claude already trusts, so no trust question is answered here.
-    for (const s of (await a.rpc("surface.list")).surfaces.slice(1)) await a.cmux(["close-surface", "--surface", s.ref ?? s.surface_ref ?? s.id]);
+    for (const s of (await a.rpc("surface.list")).surfaces.slice(1)) await a.mfld(["close-surface", "--surface", s.ref ?? s.surface_ref ?? s.id]);
     const me = (await a.rpc("surface.current")).surface_ref;
     const cols = async () => (await a.rpc("surface.health", { surface_id: me })).size.cols;
     const wide = await cols();
     const prompt = "Run ping -t localhost so I can keep watching its output while we work. Reply in one sentence.";
-    await a.cmux(["send", "--paste", `cd '${root}'; claude '${prompt}' --model haiku --allowedTools 'Bash(mfld:*)' 'PowerShell(mfld:*)'`]);
-    await a.cmux(["send-key", "enter"]);
+    await a.mfld(["send", "--paste", `cd '${root}'; claude '${prompt}' --model haiku --allowedTools 'Bash(mfld:*)' 'PowerShell(mfld:*)'`]);
+    await a.mfld(["send-key", "enter"]);
     await a.until("agent", async () => (await a.rpc("surface.list")).surfaces[0].agent, 40000);
     await a.until("shorter lines", async () => (await cols()) === Math.min(wide, 100));
     await a.until("a second pane", async () => (await a.rpc("pane.list")).panes.length === 2, 90000);
     const other = (await a.rpc("surface.list")).surfaces.map((s) => s.ref ?? s.surface_ref).find((r) => r !== me);
-    await a.until("ping in it", async () => /Reply from/.test(await a.cmux(["read-screen", "--surface", other])), 20000);
+    await a.until("ping in it", async () => /Reply from/.test(await a.mfld(["read-screen", "--surface", other])), 20000);
     assert((await a.rpc("surface.current")).surface_ref === me, "focus moved");
     await a.until("done", async () => (await a.rpc("surface.list")).surfaces[0].agent?.lifecycle === "idle", 60000);
     await sleep(500);
     await a.shot(join(shots, "claude-panes.png"));
-    console.log((await a.cmux(["read-screen", "--surface", me])).replace(/^/gm, "      "));
+    console.log((await a.mfld(["read-screen", "--surface", me])).replace(/^/gm, "      "));
   },
   "the user's Claude settings are untouched": async () => assert(stamp() === before, "settings.json changed"),
 });

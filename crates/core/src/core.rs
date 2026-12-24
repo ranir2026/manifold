@@ -173,21 +173,21 @@ impl Core {
         let path = std::env::var("PATH").unwrap_or_default();
         let set: [(&str, String); 10] = [
             ("PATH", format!("{bin};{path}")),
-            ("CMUX_BIN_DIR", bin),
-            ("CMUX_SOCKET_PATH", self.pipe.clone()),
-            ("CMUX_WORKSPACE_ID", ws.into()),
-            ("CMUX_SURFACE_ID", surface.into()),
-            ("CMUX_TAB_ID", surface.into()),
-            ("TERM_PROGRAM", "cmux".into()),
+            ("MANIFOLD_BIN_DIR", bin),
+            ("MANIFOLD_SOCKET_PATH", self.pipe.clone()),
+            ("MANIFOLD_WORKSPACE_ID", ws.into()),
+            ("MANIFOLD_SURFACE_ID", surface.into()),
+            ("MANIFOLD_TAB_ID", surface.into()),
+            ("TERM_PROGRAM", "manifold".into()),
             ("COLORTERM", "truecolor".into()),
             // Lets mfld.exe find its way home from inside WSL.
             ("WSLENV", {
                 let old = std::env::var("WSLENV").unwrap_or_default();
-                let ours = "CMUX_SOCKET_PATH:CMUX_WORKSPACE_ID:CMUX_SURFACE_ID:CMUX_BIN_DIR/p";
+                let ours = "MANIFOLD_SOCKET_PATH:MANIFOLD_WORKSPACE_ID:MANIFOLD_SURFACE_ID:MANIFOLD_BIN_DIR/p";
                 if old.is_empty() { ours.into() } else { format!("{old}:{ours}") }
             }),
             (
-                "CMUX_CLAUDE_HOOKS_DISABLED",
+                "MANIFOLD_CLAUDE_HOOKS_DISABLED",
                 if self.config.read().automation.claude_code_integration { "0" } else { "1" }
                     .into(),
             ),

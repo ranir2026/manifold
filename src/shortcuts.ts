@@ -1,4 +1,4 @@
-/** cmux's macOS shortcuts moved to Windows: Cmd becomes Ctrl+Shift, so Ctrl+letter still reaches the shell. */
+/** App shortcuts use Ctrl+Shift, so Ctrl+letter still reaches the shell. */
 export const DEFAULTS = {
   newWorkspace: "ctrl+shift+n",
   closeWorkspace: "ctrl+alt+w",

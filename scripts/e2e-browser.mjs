@@ -15,7 +15,7 @@ const page = `<!doctype html><title>Test page</title><h1>Hello</h1>
 const server = createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end(q.url === "/two" ? "<title>Two</title><h1>Page two</h1><script>throw new Error('boom')</script>" : page); });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const url = `http://127.0.0.1:${server.address().port}/`;
-const b = (a, ...x) => a.cmux(["browser", ...x]).then((s) => s.trimEnd());
+const b = (a, ...x) => a.mfld(["browser", ...x]).then((s) => s.trimEnd());
 const fails = async (p, m) => { try { await p; } catch (e) { assert(e.message.includes(m), `wrong error: ${e.message}`); return; } throw new Error(`expected an error with "${m}"`); };
 let ref;
 
@@ -96,19 +96,19 @@ await suite("browser", { profile: process.argv[2] ?? "debug",}, {
   },
   "works while its workspace is hidden": async (a) => {
     const id = (await a.rpc("browser.url.get")).surface_id;
-    await a.cmux(["new-workspace", "--focus", "true"]);
+    await a.mfld(["new-workspace", "--focus", "true"]);
     await sleep(300);
-    await a.cmux(["browser", "--surface", id, "fill", "#n", "Hidden"]);
-    await a.cmux(["browser", "--surface", id, "click", "#b"]);
-    assert((await a.cmux(["browser", "--surface", id, "get", "text", "#out"])).trim() === "hi Hidden", "hidden click");
-    await a.cmux(["browser", "--surface", id, "screenshot", "--out", join(shots, "hidden.png")]);
+    await a.mfld(["browser", "--surface", id, "fill", "#n", "Hidden"]);
+    await a.mfld(["browser", "--surface", id, "click", "#b"]);
+    assert((await a.mfld(["browser", "--surface", id, "get", "text", "#out"])).trim() === "hi Hidden", "hidden click");
+    await a.mfld(["browser", "--surface", id, "screenshot", "--out", join(shots, "hidden.png")]);
     await fails(b(a, "snapshot"), "no browser in this workspace");
-    await a.cmux(["select-workspace", "workspace:1"]);
+    await a.mfld(["select-workspace", "workspace:1"]);
   },
   "closing the tab closes the page": async (a) => {
     const list = async () => (await (await fetch(`http://127.0.0.1:${a.port}/json`)).json()).length;
     const ids = (await a.rpc("surface.list")).surfaces.filter((s) => s.type === "browser");
-    for (const s of ids) await a.cmux(["close-surface", "--surface", s.id]);
+    for (const s of ids) await a.mfld(["close-surface", "--surface", s.id]);
     await a.until("no browser surfaces", async () => !(await a.rpc("surface.list")).surfaces.some((s) => s.type === "browser"));
     await a.until("ui alive", () => a.js(`document.querySelectorAll(".browser").length === 0`));
     await list();
