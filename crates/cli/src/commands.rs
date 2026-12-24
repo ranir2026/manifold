@@ -4,10 +4,10 @@ use crate::client::{default_pipe, Client, Res};
 use crate::{browser, claude};
 
 const HELP: &str = "\
-cmux - control a running Manifold window
+mfld - control a running Manifold window
 
-Usage: cmux [--socket <pipe>] [--json] [--id-format refs|uuids|both] <command> [options]
-       cmux <folder>                 open a folder as a workspace
+Usage: mfld [--socket <pipe>] [--json] [--id-format refs|uuids|both] <command> [options]
+       mfld <folder>                 open a folder as a workspace
 
 Look
   tree                               windows, workspaces, panes, surfaces
@@ -51,7 +51,7 @@ Tell
   events                             follow events as JSON lines
 
 Other
-  browser <command>                  cmux browser help
+  browser <command>                  mfld browser help
   config [path|show|reload] | ping | capabilities | version
 
 Targets: --workspace, --pane and --surface take workspace:2, surface:5, a UUID or an index.
@@ -323,17 +323,17 @@ pub fn run(argv: Vec<String>) -> Res<()> {
             return Ok(());
         }
         "version" | "--version" | "-v" => {
-            println!("cmux {} (windows)", env!("CARGO_PKG_VERSION"));
+            println!("mfld {} (windows)", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         "hooks" => {
             if a.next().as_deref() != Some("claude") {
-                return Err("usage: cmux hooks claude <event>".into());
+                return Err("usage: mfld hooks claude <event>".into());
             }
             match a.next().as_deref() {
                 Some("inject-settings") => println!("{}", claude::hook_settings(&claude::own_path())),
                 Some(e) => claude::hook(&pipe, e),
-                None => return Err("usage: cmux hooks claude <event>".into()),
+                None => return Err("usage: mfld hooks claude <event>".into()),
             }
             return Ok(());
         }
@@ -759,7 +759,7 @@ pub fn run(argv: Vec<String>) -> Res<()> {
         }
         // Raw access, for methods without a command.
         "rpc" => {
-            let m = a.next().ok_or("usage: cmux rpc <method> [json]")?;
+            let m = a.next().ok_or("usage: mfld rpc <method> [json]")?;
             let p = a.next().unwrap_or_else(|| "{}".into());
             let p = serde_json::from_str(&p).map_err(|e| format!("bad JSON: {e}"))?;
             println!("{}", serde_json::to_string_pretty(&c.call(&m, p)?).unwrap());
@@ -775,7 +775,7 @@ pub fn run(argv: Vec<String>) -> Res<()> {
             c.call("window.focus", json!({}))?;
             ("workspace.create", json!({ "cwd": dir, "focus": true }))
         }
-        other => return Err(format!("unknown command '{other}'. Try: cmux help")),
+        other => return Err(format!("unknown command '{other}'. Try: mfld help")),
     };
     a.finish()?;
     let v = c.call(method, p)?;

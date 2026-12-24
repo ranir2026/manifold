@@ -16,6 +16,10 @@ await suite("claude", { profile: process.argv[2] ?? "debug", config: { terminal:
     const t = (await a.cmux(["read-screen"])).replace(/\n/g, "");
     assert(t.includes("data\\bin\\claude.exe"), t);
   },
+  "mfld, manifold and cmux are the same command": async (a) => {
+    await a.cmux(["send", "cls; foreach ($c in 'mfld','manifold','cmux') { \"$c -> $(& $c ping)\" }\\n"]);
+    await a.until("three answers", async () => { const t = await a.cmux(["read-screen"]); return ["mfld", "manifold", "cmux"].every((c) => t.includes(`${c} -> PONG`)); });
+  },
   "a turn moves the sidebar from running to done": async (a) => {
     const dir = join(a.dir, "proj");
     mkdirSync(dir);
@@ -41,7 +45,7 @@ await suite("claude", { profile: process.argv[2] ?? "debug", config: { terminal:
     const cols = async () => (await a.rpc("surface.health", { surface_id: me })).size.cols;
     const wide = await cols();
     const prompt = "Run ping -t localhost so I can keep watching its output while we work. Reply in one sentence.";
-    await a.cmux(["send", "--paste", `cd '${root}'; claude '${prompt}' --model haiku --allowedTools 'Bash(cmux:*)' 'PowerShell(cmux:*)'`]);
+    await a.cmux(["send", "--paste", `cd '${root}'; claude '${prompt}' --model haiku --allowedTools 'Bash(mfld:*)' 'PowerShell(mfld:*)'`]);
     await a.cmux(["send-key", "enter"]);
     await a.until("agent", async () => (await a.rpc("surface.list")).surfaces[0].agent, 40000);
     await a.until("shorter lines", async () => (await cols()) === Math.min(wide, 100));

@@ -287,12 +287,13 @@ fn restore_frame(w: &tauri::Window, dir: &Path) {
     }
 }
 
-/// Put cmux.exe and its claude alias where terminals look first.
+/// Put the command line and its claude alias where terminals look first. `cmux` is its old name,
+/// which sessions and scripts from before still use.
 fn install_tools(bin: &Path) {
-    let Some(src) = std::env::current_exe().ok().map(|e| e.with_file_name("cmux.exe")) else { return };
+    let Some(src) = std::env::current_exe().ok().map(|e| e.with_file_name("mfld.exe")) else { return };
     let _ = std::fs::create_dir_all(bin);
     let Ok(new) = std::fs::read(&src) else { return };
-    for name in ["cmux.exe", "claude.exe"] {
+    for name in ["mfld.exe", "manifold.exe", "cmux.exe", "claude.exe"] {
         let to = bin.join(name);
         if std::fs::read(&to).is_ok_and(|old| old == new) {
             continue;
@@ -407,7 +408,7 @@ fn main() {
             open_path(&core, &args, &here.to_string_lossy());
             if core.config.read().automation.socket_control_mode != "off" {
                 if let Err(e) = server::serve(core.clone()) {
-                    *core.config_error.lock() = Some(format!("The cmux command is unavailable: {e}"));
+                    *core.config_error.lock() = Some(format!("The mfld command is unavailable: {e}"));
                 }
             }
             core.watch_sidebar();

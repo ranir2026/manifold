@@ -9,8 +9,8 @@ put() { # built name, installed name
   mv "app/$2.new.exe" "app/$2.exe" || exit 1
 }
 put cmux-app Manifold
-put cmux cmux
-# The name before 2026-12-24.
-[ -e app/cmux-app.exe ] && mv -f app/cmux-app.exe "app/cmux-app.$$.old.exe"
+put mfld mfld
+# The names before 2026-12-24.
+for f in cmux-app cmux; do [ -e "app/$f.exe" ] && mv -f "app/$f.exe" "app/$f.$$.old.exe"; done
 rm -f app/*.old.exe 2>/dev/null
 ls -la app

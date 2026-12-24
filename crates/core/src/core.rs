@@ -47,7 +47,7 @@ pub struct Core {
     pub config: RwLock<Config>,
     pub config_error: Mutex<Option<String>>,
     pub data_dir: PathBuf,
-    /// Holds cmux.exe and the claude shim; first on PATH in every terminal.
+    /// Holds mfld.exe and the claude shim; first on PATH in every terminal.
     pub bin_dir: PathBuf,
     pub pipe: String,
     host: OnceLock<Arc<dyn Host>>,
@@ -141,7 +141,7 @@ impl Core {
         }
     }
 
-    /// Send an event to `cmux events` listeners. A listener that stopped reading is dropped.
+    /// Send an event to `mfld events` listeners. A listener that stopped reading is dropped.
     pub fn publish(&self, name: &str, payload: Value) {
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         let line = json!({ "type": "event", "seq": seq, "name": name, "at": now_ms(), "payload": payload })
@@ -180,7 +180,7 @@ impl Core {
             ("CMUX_TAB_ID", surface.into()),
             ("TERM_PROGRAM", "cmux".into()),
             ("COLORTERM", "truecolor".into()),
-            // Lets cmux.exe find its way home from inside WSL.
+            // Lets mfld.exe find its way home from inside WSL.
             ("WSLENV", {
                 let old = std::env::var("WSLENV").unwrap_or_default();
                 let ours = "CMUX_SOCKET_PATH:CMUX_WORKSPACE_ID:CMUX_SURFACE_ID:CMUX_BIN_DIR/p";

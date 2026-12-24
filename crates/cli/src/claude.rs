@@ -29,7 +29,7 @@ fn real_claude() -> Option<PathBuf> {
 /// Hooks for one Claude launch. Tool hooks run in the background so they cost a turn nothing.
 pub fn hook_settings(cmux: &str) -> Value {
     let hook = |event: &str, background: bool| {
-        // The exec form (`args`) starts cmux.exe directly instead of through Git Bash each time.
+        // The exec form (`args`) starts mfld.exe directly instead of through Git Bash each time.
         let mut h = json!({ "type": "command", "command": cmux, "args": ["hooks", "claude", event], "timeout": 10 });
         if background {
             h["async"] = json!(true);
@@ -47,11 +47,11 @@ pub fn hook_settings(cmux: &str) -> Value {
     }})
 }
 
-/// cmux.exe sits next to the shim.
+/// mfld.exe sits next to the shim.
 pub fn own_path() -> String {
     std::env::current_exe()
-        .map(|p| p.with_file_name("cmux.exe").to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "cmux".into())
+        .map(|p| p.with_file_name("mfld.exe").to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "mfld".into())
 }
 
 /// Settings the app adds to an interactive launch. They hold for that launch only; what other
@@ -143,7 +143,7 @@ pub fn build_args(mut args: Vec<OsString>, ours: Value) -> Vec<OsString> {
 
 pub fn run_shim(args: Vec<OsString>) -> i32 {
     let Some(real) = real_claude() else {
-        eprintln!("cmux: could not find Claude Code on PATH");
+        eprintln!("manifold: could not find Claude Code on PATH");
         return 127;
     };
     let env = |k: &str| std::env::var(k).unwrap_or_default();
@@ -167,7 +167,7 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
     match Command::new(&real).args(&args).env("CMUX_CLAUDE_PRINT", print).status() {
         Ok(s) => s.code().unwrap_or(1),
         Err(e) => {
-            eprintln!("cmux: cannot start {}: {e}", real.display());
+            eprintln!("manifold: cannot start {}: {e}", real.display());
             126
         }
     }
@@ -185,7 +185,7 @@ fn ignore_ctrl_c() {
     unsafe { SetConsoleCtrlHandler(Some(handler), 1) };
 }
 
-/// `cmux hooks claude <event>`: forward the payload on stdin. Never fails, so it can never
+/// `mfld hooks claude <event>`: forward the payload on stdin. Never fails, so it can never
 /// interrupt Claude.
 pub fn hook(pipe: &str, event: &str) {
     let mut input = String::new();

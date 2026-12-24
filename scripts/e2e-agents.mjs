@@ -35,7 +35,7 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
   "events stream": async (a) => {
     const seen = new Promise((ok) => {
       import("node:child_process").then(({ spawn }) => {
-        const p = spawn(join(a.bin, "cmux.exe"), ["--socket", a.pipe, "events"]);
+        const p = spawn(join(a.bin, "mfld.exe"), ["--socket", a.pipe, "events"]);
         let s = "";
         p.stdout.on("data", (d) => { s += d; if (s.includes("notification.created")) { p.kill(); ok(true); } });
       });

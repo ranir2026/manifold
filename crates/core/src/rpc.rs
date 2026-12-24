@@ -896,7 +896,7 @@ impl Core {
             });
             match found {
                 Some(id) => id,
-                None => return fail("not_found", "no browser in this workspace; open one with: cmux browser open <url>"),
+                None => return fail("not_found", "no browser in this workspace; open one with: mfld browser open <url>"),
             }
         };
         if method == "browser.url.get" {

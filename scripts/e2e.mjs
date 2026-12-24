@@ -38,8 +38,8 @@ export class App {
     const clean = { ...process.env, CMUX_SOCKET_PATH: this.pipe, ...env };
     for (const k of ["CMUX_SURFACE_ID", "CMUX_WORKSPACE_ID"]) if (!(k in env)) delete clean[k];
     return new Promise((ok, no) => {
-      const p = execFile(join(this.bin, "cmux.exe"), args, { env: clean, maxBuffer: 1 << 26, timeout: 40000 }, (e, out, err) =>
-        e ? no(new Error(`cmux ${args.join(" ")}: ${err || e.message}`)) : ok(out.replace(/\r\n/g, "\n")));
+      const p = execFile(join(this.bin, "mfld.exe"), args, { env: clean, maxBuffer: 1 << 26, timeout: 40000 }, (e, out, err) =>
+        e ? no(new Error(`mfld ${args.join(" ")}: ${err || e.message}`)) : ok(out.replace(/\r\n/g, "\n")));
       p.stdin.end();
     });
   }

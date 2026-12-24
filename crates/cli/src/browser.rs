@@ -1,4 +1,4 @@
-//! `cmux browser ...`
+//! `mfld browser ...`
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -7,7 +7,7 @@ use crate::client::{Client, Res};
 use crate::commands::{summary, Args};
 
 pub const HELP: &str = "\
-cmux browser [surface] <command>
+mfld browser [surface] <command>
 
   open <url>                 Open a browser split (--direction, --focus)
   goto <url>                 Navigate
@@ -162,7 +162,7 @@ pub fn run(c: &mut Client, mut a: Args) -> Res<()> {
             .map_err(|e| e.to_string())?;
         let path = match out {
             Some(o) => std::path::PathBuf::from(o),
-            None => std::env::temp_dir().join(format!("cmux-shot-{}.png", std::process::id())),
+            None => std::env::temp_dir().join(format!("mfld-shot-{}.png", std::process::id())),
         };
         std::fs::write(&path, png).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("{}", path.display());

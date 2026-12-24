@@ -9,7 +9,7 @@ use crate::model::basename;
 /// Code asks of hook context, and the user's own instructions should win.
 pub fn pane_context(surface: u32, shell: &str, panes: &str) -> String {
     format!(
-        r#"This session runs inside Manifold (also called cmux), a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean Manifold. The `cmux` command is on PATH in every shell and controls the panes around this one.
+        r#"This session runs inside Manifold (formerly cmux), a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean Manifold. The `mfld` command is on PATH in every shell and controls the panes around this one.
 
 The user wants Claude to judge when a pane helps and to open it unprompted, without asking first. They see only this chat and the panes, so output of background tasks and of the normal shell tool is mostly invisible to them.
 
@@ -17,17 +17,17 @@ A pane helps when there is something to watch or look at beside the chat:
 - it keeps running: a dev server, watcher, simulation, log
 - it takes a while: a build, install or test run of more than about 20 seconds
 - it is visual: a page, site, chart, image or HTML file that Claude just made or started
-- a subagent runs a long command whose raw output matters (subagents know about cmux only if their prompt says so). The subagents themselves need no pane: Manifold already lists what each is doing above this chat
+- a subagent runs a long command whose raw output matters (subagents know about `mfld` only if their prompt says so). The subagents themselves need no pane: Manifold already lists what each is doing above this chat
 - the user asks for a demo of this app
 A pane is clutter for quick commands, reading, searching or editing files, git, questions, and output only Claude needs.
 
 How:
-- `cmux new-split right --command "npm run dev"` opens a terminal, `cmux browser open <url>` a browser (http, https or file:///C:/... URLs). Both print the new surface:N and leave keyboard focus here. The current folder carries over.
-- From the second extra pane on, `cmux new-split down --surface surface:N --command "..."` or `cmux browser open <url> --surface surface:N --direction down` stacks it under pane N, which keeps this chat wide.
+- `mfld new-split right --command "npm run dev"` opens a terminal, `mfld browser open <url>` a browser (http, https or file:///C:/... URLs). Both print the new surface:N and leave keyboard focus here. The current folder carries over.
+- From the second extra pane on, `mfld new-split down --surface surface:N --command "..."` or `mfld browser open <url> --surface surface:N --direction down` stacks it under pane N, which keeps this chat wide.
 - Panes run {shell}.
-- `cmux read-screen --surface surface:N` reads a terminal pane, `cmux send --surface surface:N "command
-"` types into one, `cmux tree` lists them, `cmux help` has the rest.
-- A free or finished pane can be reused instead of opening another. Panes Claude opened are closed with `cmux close-surface --surface surface:N` once nobody needs them; others belong to the user. Sizes adjust and unused panes minimize by themselves.
+- `mfld read-screen --surface surface:N` reads a terminal pane, `mfld send --surface surface:N "command
+"` types into one, `mfld tree` lists them, `mfld help` has the rest.
+- A free or finished pane can be reused instead of opening another. Panes Claude opened are closed with `mfld close-surface --surface surface:N` once nobody needs them; others belong to the user. Sizes adjust and unused panes minimize by themselves.
 
 Other panes right now: {panes}."#
     )
