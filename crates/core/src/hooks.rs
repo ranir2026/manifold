@@ -5,6 +5,19 @@ use serde_json::Value;
 
 use crate::model::basename;
 
+/// What a new Claude session is told about where it runs. Facts, not orders: that is what Claude
+/// Code asks of hook context, and the user's own instructions should win.
+pub fn pane_context(surface: u32) -> String {
+    format!(
+        r#"This session runs in surface:{surface} of cmux, a terminal app with split panes. The `cmux` command is on PATH in every shell here and controls the panes around this one. The user likes panes to be opened for them, without having to ask, when something keeps running or is worth watching:
+- a dev server, watcher or log: `cmux new-split right --command "npm run dev"`
+- a web page or local site: `cmux browser open http://localhost:3000`
+- a second extra pane fits best under the first: `cmux new-split down --surface surface:N --command "..."`
+These print the new surface:N and leave keyboard focus here. `cmux read-screen --surface surface:N` reads a terminal pane, `cmux tree` lists what is open, `cmux close-surface --surface surface:N` closes one, and `cmux help` has the rest. Pane sizes adjust by themselves.
+Short commands whose output only Claude needs belong in the normal shell tool. One or two extra panes are usually plenty, an open pane can be reused, and panes Claude did not open belong to the user."#
+    )
+}
+
 pub fn one_line(s: &str, max: usize) -> String {
     let t = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if t.chars().count() <= max {

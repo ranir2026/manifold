@@ -142,6 +142,29 @@ fn layout_and_handles() {
 }
 
 #[test]
+fn panes_even_out_when_one_opens_or_closes() {
+    let t = T::new("cmd");
+    let widths = || -> Vec<f64> {
+        let st = t.core.state.lock();
+        st.workspaces[0].layout.rects().iter().map(|(_, r)| (r.w * 100.0).round()).collect()
+    };
+    let b = t.call("surface.split", json!({ "direction": "right" }));
+    let c = t.call("surface.split", json!({ "surface_id": b["surface_id"], "direction": "right" }));
+    assert_eq!(widths(), [33.0, 33.0, 33.0]);
+    // A size set by hand stays until the next change of panes.
+    t.call("pane.resize", json!({ "pane_id": c["pane_id"], "direction": "left", "amount": 10 }));
+    assert_eq!(widths()[2], 43.0);
+    t.call("surface.create", json!({ "pane_id": b["pane_id"] }));
+    assert_eq!(widths()[2], 43.0);
+    t.call("surface.close", json!({ "surface_id": c["surface_id"] }));
+    assert_eq!(widths(), [50.0, 50.0]);
+
+    t.core.config.write().panes.auto_resize = false;
+    t.call("surface.split", json!({ "surface_id": b["surface_id"], "direction": "right" }));
+    assert_eq!(widths(), [50.0, 25.0, 25.0]);
+}
+
+#[test]
 fn exiting_a_shell_closes_its_pane_and_the_last_one_is_replaced() {
     let t = T::new("cmd");
     t.wait_text(json!({}), ">");
@@ -179,7 +202,10 @@ fn claude_hooks_drive_state() {
     // Let the shell print its prompt first, since a prompt means no agent.
     t.wait_text(json!({ "surface_id": s["surface_id"] }), ">");
     std::thread::sleep(Duration::from_millis(300));
-    hook("session-start", json!({ "cwd": "C:\\Windows" }));
+    let started = hook("session-start", json!({ "cwd": "C:\\Windows" }));
+    assert!(started["context"].as_str().unwrap().contains(&format!("in {} of cmux", s["surface_ref"].as_str().unwrap())));
+    t.core.config.write().automation.claude_opens_panes = false;
+    assert!(hook("session-start", json!({}))["context"].is_null());
     assert_eq!(t.call("surface.list", json!({}))["surfaces"][1]["current_directory"], "C:\\Windows");
     hook("prompt-submit", json!({}));
     assert_eq!(state(), "running");

@@ -4,6 +4,8 @@ import { assert, shots, sleep, suite } from "./e2e.mjs";
 const count = (a, sel, n) => a.until(`${n} × ${sel}`, () => a.js(`document.querySelectorAll(${JSON.stringify(sel)}).length === ${n}`));
 const tab = (a, i) => a.js(`(() => { const r = document.querySelectorAll(".tab")[${i}].getBoundingClientRect(); return [r.x + 30, r.y + 12]; })()`);
 const pane = (a, i, fx, fy) => a.js(`(() => { const r = document.querySelectorAll(".pane")[${i}].getBoundingClientRect(); return [r.x + r.width * ${fx}, r.y + r.height * ${fy}]; })()`);
+// The app knows first; the page follows a moment later, and only then do keys land there.
+const typesInto = (a, i) => a.until(`keys to go to pane ${i}`, () => a.js(`(() => { const r = document.activeElement.closest(".view")?.getBoundingClientRect(), p = document.querySelectorAll(".pane")[${i}].getBoundingClientRect(); return !!r && Math.abs(r.x - p.x) < 2; })()`));
 const ready = (a, s) => a.until(`prompt in ${s}`, async () => (await a.cmux(["read-screen", "--surface", s])).includes(">"));
 
 await suite("ui", { profile: process.argv[2] ?? "debug",}, {
@@ -23,11 +25,13 @@ await suite("ui", { profile: process.argv[2] ?? "debug",}, {
     await ready(a, "surface:3");
     await a.click(".view:not([style*='display: none']) .xterm-screen");
     await a.until("focus", async () => (await a.rpc("surface.current")).surface_ref === "surface:1");
+    await typesInto(a, 0);
     await a.type("echo clicked");
     await a.until("text", async () => (await a.cmux(["read-screen", "--surface", "surface:1"])).includes("echo clicked"));
     await a.key("KeyC", "c", "c");
     await a.key("ArrowRight", "ArrowRight", "ca");
     await a.until("focus moved", async () => (await a.rpc("surface.current")).surface_ref === "surface:3");
+    await typesInto(a, 1);
     await a.type("echo keyed");
     await a.until("text", async () => (await a.cmux(["read-screen", "--surface", "surface:3"])).includes("echo keyed"));
     await a.key("KeyC", "c", "c");
@@ -131,12 +135,13 @@ await suite("ui", { profile: process.argv[2] ?? "debug",}, {
     await a.until("copied", () => a.js(`(window.copied || "").includes("rem pasted text")`));
   },
   "font size keys and sidebar toggle": async (a) => {
-    const cols = async () => (await a.rpc("surface.health")).size.cols;
-    const c = await cols();
+    // One step may change only the height, since a cell is a whole number of pixels wide.
+    const size = async () => { const s = (await a.rpc("surface.health")).size; return s.cols * s.rows; };
+    const c = await size();
     await a.page("Input.dispatchKeyEvent", { type: "rawKeyDown", code: "Equal", key: "=", modifiers: 2, windowsVirtualKeyCode: 187 });
-    await a.until("fewer columns", async () => (await cols()) < c);
+    await a.until("less fits", async () => (await size()) < c);
     await a.key("Digit0", "0", "c");
-    await a.until("back", async () => (await cols()) === c);
+    await a.until("back", async () => (await size()) === c);
     await a.key("KeyB", "B", "cs");
     await a.until("hidden", () => a.js(`getComputedStyle(document.querySelector(".side")).display === "none"`));
     await a.key("KeyB", "B", "cs");

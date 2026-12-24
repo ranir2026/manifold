@@ -410,6 +410,13 @@ impl Core {
         Ok(s.id)
     }
 
+    /// After a pane opened or closed. Dragging a divider or `resize-pane` stays as set until then.
+    fn even_out(&self, w: &mut Workspace) {
+        if self.config.read().panes.auto_resize {
+            w.layout.equalize();
+        }
+    }
+
     fn insert_split(&self, st: &mut State, at: At, dir: Dir, s: Surface, focus: bool) {
         let mut pane = Pane { id: new_id(), num: 0, selected: s.id.clone(), surfaces: vec![s] };
         let keep = pane.surfaces[0].num;
@@ -420,6 +427,7 @@ impl Core {
         let w = &mut st.workspaces[at.ws];
         let target = w.panes[at.pane].id.clone();
         w.layout.split(&target, &pane.id, dir, &new_id());
+        self.even_out(w);
         let id = pane.id.clone();
         w.panes.push(pane);
         w.zoomed = false;
@@ -472,6 +480,7 @@ impl Core {
         match w.layout.clone().without(&pane) {
             Some(l) => {
                 w.layout = l;
+                self.even_out(w);
                 w.zoomed = false;
                 if w.focused_pane == pane {
                     let back = w.previous_pane.take().filter(|p| w.pane(p).is_some());

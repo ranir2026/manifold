@@ -119,6 +119,7 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
     };
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let ours = !env("CMUX_SURFACE_ID").is_empty() && env("CMUX_CLAUDE_HOOKS_DISABLED") != "1";
+    let print = if is_print(&args) { "1" } else { "0" };
     let mut args = if ours { build_args(args, hook_settings(&own_path())) } else { args };
     // Batch files re-parse their arguments, which mangles inline JSON; hand those a file.
     if real.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd")) && ours {
@@ -130,7 +131,7 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
         }
     }
     ignore_ctrl_c();
-    match Command::new(&real).args(&args).status() {
+    match Command::new(&real).args(&args).env("CMUX_CLAUDE_PRINT", print).status() {
         Ok(s) => s.code().unwrap_or(1),
         Err(e) => {
             eprintln!("cmux: cannot start {}: {e}", real.display());
@@ -158,12 +159,26 @@ pub fn hook(pipe: &str, event: &str) {
     let _ = std::io::stdin().take(8 << 20).read_to_string(&mut input);
     let payload: Value = serde_json::from_str(&input).unwrap_or_else(|_| json!({}));
     let Ok(surface) = std::env::var("CMUX_SURFACE_ID") else { return };
-    if let Ok(mut c) = Client::open(pipe) {
-        let _ = c.call(
-            "agent.hook",
-            json!({ "agent": "claude", "event": event, "surface_id": surface, "payload": slim(payload) }),
-        );
+    let Ok(mut c) = Client::open(pipe) else { return };
+    let reply = c.call(
+        "agent.hook",
+        json!({ "agent": "claude", "event": event, "surface_id": surface, "payload": slim(payload) }),
+    );
+    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
+    if let Some(out) = reply.ok().and_then(|r| session_context(event, &r)).filter(|_| !quiet) {
+        println!("{out}");
     }
+}
+
+/// What Claude Code reads from a SessionStart hook's output.
+fn session_context(event: &str, reply: &Value) -> Option<Value> {
+    let text = reply["context"].as_str().filter(|_| event == "session-start")?;
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
+}
+
+/// `claude -p` is a script's one-off question; it should not rearrange the window.
+fn is_print(args: &[OsString]) -> bool {
+    args.iter().take_while(|a| *a != "--").any(|a| a == "-p" || a == "--print")
 }
 
 /// Tool output can be huge and the app does not use it.
@@ -195,6 +210,18 @@ mod tests {
         assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["command"], "cmux");
         assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["args"], json!(["hooks", "claude", "stop"]));
         assert_eq!(s["hooks"]["PostToolUse"][0]["hooks"][0]["async"], true);
+    }
+
+    #[test]
+    fn tells_interactive_sessions_about_panes() {
+        let r = json!({ "ok": true, "context": "panes" });
+        let out = session_context("session-start", &r).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SessionStart");
+        assert_eq!(out["hookSpecificOutput"]["additionalContext"], "panes");
+        assert!(session_context("stop", &r).is_none());
+        assert!(session_context("session-start", &json!({ "ok": true })).is_none());
+        assert!(is_print(&args(&["--model", "haiku", "-p", "hi"])));
+        assert!(!is_print(&args(&["--model", "haiku", "--", "-p"])));
     }
 
     #[test]

@@ -16,6 +16,9 @@ export const THEME: Record<string, string> = {
   brightCyan: "#82dde1", brightWhite: "#ffffff",
 };
 
+/** Columns for a terminal with an agent in it; a limit too small to use is ignored. */
+export const agentColumns = (fits: number, max: number) => (max >= 40 ? Math.min(fits, max) : fits);
+
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 export interface Hooks {
@@ -36,12 +39,13 @@ export class Term {
   private shown = false;
   private disposed = false;
   private unacked = 0;
+  private agent = false;
 
   constructor(readonly surface: string, private cfg: Config, hooks: Hooks) {
     this.el.className = "term";
     this.xt = new Terminal({
       allowProposedApi: true, scrollback: cfg.terminal.scrollback, macOptionIsMeta: true,
-      rightClickSelectsWord: false, minimumContrastRatio: 1,
+      rightClickSelectsWord: false,
       // The console host redraws after a resize; reflowing here as well would double lines.
       windowsPty: { backend: "conpty", buildNumber: 26100 },
       linkHandler: { activate: (e, url) => hooks.onLink(url, e) },
@@ -67,7 +71,10 @@ export class Term {
     this.cfg = cfg;
     const t = cfg.terminal;
     Object.assign(this.xt.options, {
-      fontFamily: t.fontFamily, fontSize: t.fontSize, cursorStyle: t.cursorStyle, cursorBlink: t.cursorBlink,
+      fontFamily: t.fontFamily, fontSize: t.fontSize, fontWeightBold: 600,
+      // xterm throws on a line height under 1.
+      lineHeight: Math.min(3, Math.max(1, t.lineHeight || 1)), minimumContrastRatio: Math.min(21, Math.max(1, t.minimumContrast || 1)),
+      cursorStyle: t.cursorStyle, cursorBlink: t.cursorBlink,
       theme: { ...THEME, ...t.theme },
     });
     if (this.shown) this.refit();
@@ -135,9 +142,17 @@ export class Term {
     this.gl = null;
   }
 
+  /** Long lines are hard to follow back to the start, so prose from an agent gets a shorter measure. */
+  setAgent(on: boolean) {
+    if (on === this.agent) return;
+    this.agent = on;
+    if (this.shown) this.refit();
+  }
+
   refit() {
     if (this.disposed || this.el.clientWidth < 20 || this.el.clientHeight < 20) return;
     const d = this.fit.proposeDimensions();
+    if (d && this.agent) d.cols = agentColumns(d.cols, this.cfg.terminal.agentMaxColumns);
     if (d && d.cols > 1 && d.rows > 0 && (d.cols !== this.xt.cols || d.rows !== this.xt.rows)) this.xt.resize(d.cols, d.rows);
   }
 

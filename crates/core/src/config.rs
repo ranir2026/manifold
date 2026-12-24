@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
     pub terminal: TerminalConfig,
+    pub panes: PanesConfig,
     pub notifications: NotificationConfig,
     pub automation: AutomationConfig,
     pub sidebar: SidebarConfig,
@@ -25,11 +26,24 @@ pub struct TerminalConfig {
     pub shell: Shell,
     pub font_family: String,
     pub font_size: f64,
+    /// Line spacing as a multiple of the font's own height.
+    pub line_height: f64,
+    /// Longest line, in characters, while an agent runs in the terminal. 0 uses the whole pane.
+    pub agent_max_columns: u16,
+    /// Lift faint text to at least this contrast with its background. 1 leaves colors alone.
+    pub minimum_contrast: f64,
     pub scrollback: usize,
     pub copy_on_select: bool,
     pub cursor_style: String,
     pub cursor_blink: bool,
     pub theme: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PanesConfig {
+    /// Even out a workspace's panes whenever one opens or closes.
+    pub auto_resize: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -51,6 +65,8 @@ pub struct NotificationConfig {
 #[serde(default, rename_all = "camelCase")]
 pub struct AutomationConfig {
     pub claude_code_integration: bool,
+    /// Tell Claude sessions that they can open panes, and when that helps.
+    pub claude_opens_panes: bool,
     pub resume_agents_on_restore: bool,
     /// "user": any program running as you may connect. "off": no pipe.
     pub socket_control_mode: String,
@@ -89,6 +105,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             terminal: Default::default(),
+            panes: Default::default(),
             notifications: Default::default(),
             automation: Default::default(),
             sidebar: Default::default(),
@@ -103,13 +120,21 @@ impl Default for TerminalConfig {
         TerminalConfig {
             shell: Shell::Named("powershell".into()),
             font_family: "Cascadia Mono, Consolas, monospace".into(),
-            font_size: 13.0,
+            font_size: 14.0,
+            line_height: 1.25,
+            agent_max_columns: 100,
+            minimum_contrast: 4.5,
             scrollback: 10_000,
             copy_on_select: false,
             cursor_style: "block".into(),
             cursor_blink: false,
             theme: BTreeMap::new(),
         }
+    }
+}
+impl Default for PanesConfig {
+    fn default() -> Self {
+        PanesConfig { auto_resize: true }
     }
 }
 impl Default for NotificationConfig {
@@ -121,6 +146,7 @@ impl Default for AutomationConfig {
     fn default() -> Self {
         AutomationConfig {
             claude_code_integration: true,
+            claude_opens_panes: true,
             resume_agents_on_restore: true,
             socket_control_mode: "user".into(),
         }

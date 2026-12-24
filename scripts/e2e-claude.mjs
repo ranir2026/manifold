@@ -1,8 +1,8 @@
-// Uses the real Claude Code. Costs one very short Haiku turn. Run it on purpose, not in a loop.
+// Uses the real Claude Code. Costs two short Haiku turns. Run it on purpose, not in a loop.
 import { mkdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { assert, shots, sleep, suite } from "./e2e.mjs";
+import { assert, root, shots, sleep, suite } from "./e2e.mjs";
 
 const settings = join(homedir(), ".claude", "settings.json");
 const stamp = () => (existsSync(settings) ? readFileSync(settings, "utf8") : "");
@@ -33,6 +33,26 @@ await suite("claude", { profile: process.argv[2] ?? "debug", config: { terminal:
     await sleep(300);
     await a.shot(join(shots, "claude-done.png"));
     await a.until("agent cleared at the prompt", async () => !(await a.rpc("surface.list")).surfaces[0].agent);
+  },
+  "asked to show something long-running, Claude opens a pane by itself": async (a) => {
+    // One wide pane, in a folder Claude already trusts, so no trust question is answered here.
+    for (const s of (await a.rpc("surface.list")).surfaces.slice(1)) await a.cmux(["close-surface", "--surface", s.ref ?? s.surface_ref ?? s.id]);
+    const me = (await a.rpc("surface.current")).surface_ref;
+    const cols = async () => (await a.rpc("surface.health", { surface_id: me })).size.cols;
+    const wide = await cols();
+    const prompt = "Run ping -t localhost so I can keep watching its output while we work. Reply in one sentence.";
+    await a.cmux(["send", "--paste", `cd '${root}'; claude '${prompt}' --model haiku --allowedTools 'Bash(cmux:*)' 'PowerShell(cmux:*)'`]);
+    await a.cmux(["send-key", "enter"]);
+    await a.until("agent", async () => (await a.rpc("surface.list")).surfaces[0].agent, 40000);
+    await a.until("shorter lines", async () => (await cols()) === Math.min(wide, 100));
+    await a.until("a second pane", async () => (await a.rpc("pane.list")).panes.length === 2, 90000);
+    const other = (await a.rpc("surface.list")).surfaces.map((s) => s.ref ?? s.surface_ref).find((r) => r !== me);
+    await a.until("ping in it", async () => /Reply from/.test(await a.cmux(["read-screen", "--surface", other])), 20000);
+    assert((await a.rpc("surface.current")).surface_ref === me, "focus moved");
+    await a.until("done", async () => (await a.rpc("surface.list")).surfaces[0].agent?.lifecycle === "idle", 60000);
+    await sleep(500);
+    await a.shot(join(shots, "claude-panes.png"));
+    console.log((await a.cmux(["read-screen", "--surface", me])).replace(/^/gm, "      "));
   },
   "the user's Claude settings are untouched": async () => assert(stamp() === before, "settings.json changed"),
 });

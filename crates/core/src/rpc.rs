@@ -981,7 +981,13 @@ impl Core {
             json!({ "surface_id": id, "session_id": body["session_id"] }),
         );
         self.changed();
-        Ok(json!({ "ok": true }))
+        let mut out = json!({ "ok": true });
+        if event == "session-start" && self.config.read().automation.claude_opens_panes {
+            if let Some(n) = self.state.lock().surface(id).map(|s| s.num) {
+                out["context"] = json!(hooks::pane_context(n));
+            }
+        }
+        Ok(out)
     }
 }
 

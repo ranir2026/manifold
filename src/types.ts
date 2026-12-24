@@ -28,7 +28,7 @@ export interface Snapshot { selected: string; workspaces: Workspace[]; notificat
 
 export interface Config {
   terminal: {
-    fontFamily: string; fontSize: number; scrollback: number; copyOnSelect: boolean;
+    fontFamily: string; fontSize: number; lineHeight: number; agentMaxColumns: number; minimumContrast: number; scrollback: number; copyOnSelect: boolean;
     cursorStyle: "block" | "bar" | "underline"; cursorBlink: boolean; theme: Record<string, string>;
   };
   sidebar: { width: number; showPullRequests: boolean; showPorts: boolean };
