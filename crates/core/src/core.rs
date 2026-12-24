@@ -84,6 +84,10 @@ const SCRUB: [&str; 8] = [
 ];
 
 pub fn scrub_environment() {
+    // "Ignore Ctrl+C" is inherited from some launchers and would reach every program we start.
+    unsafe {
+        let _ = windows::Win32::System::Console::SetConsoleCtrlHandler(None, false);
+    }
     for k in SCRUB {
         std::env::remove_var(k);
     }

@@ -91,7 +91,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round
 .view { position: absolute; background: var(--bg); overflow: hidden; }
 .term { position: absolute; inset: 5px 2px 2px 8px; }
 .view.dim .term { opacity: .72; }
-.xterm { height: 100%; } .xterm .xterm-viewport { background: transparent !important; }
+.xterm { height: 100%; } .xterm .scra { display: none; } .xterm .xterm-viewport { background: transparent !important; }
 .exited { position: absolute; inset: auto 0 0; padding: 14px; background: var(--raise); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; } .exited p { margin: 0; }
 .row { display: flex; gap: 8px; justify-content: flex-end; }
 .row button { padding: 5px 14px; border-radius: 5px; background: #ffffff17; } .row button:hover { background: #ffffff26; }

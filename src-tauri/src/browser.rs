@@ -39,6 +39,8 @@ struct Page {
     place: Option<Place>,
     loading: bool,
     zoom: f64,
+    /// Until then focus changes come from automation, not from the user.
+    driven_until: Option<Instant>,
     console: VecDeque<Value>,
     errors: VecDeque<Value>,
 }
@@ -200,7 +202,7 @@ impl Browsers {
             let (b, i) = (me.clone(), id.clone());
             let _ = c.add_GotFocus(
                 &FocusChangedEventHandler::create(Box::new(move |_, _| {
-                    if let Some(b) = b.upgrade() {
+                    if let Some(b) = b.upgrade().filter(|b| b.user_is_here(&i)) {
                         let changed = {
                             let mut st = b.core.state.lock();
                             st.focused_surface_id().as_deref() != Some(&i)
@@ -397,6 +399,18 @@ impl Browsers {
         self.eval(v, format!("(() => {{ {LIB}\n return cmux.{func}(...{args}); }})()"))
     }
 
+    fn user_is_here(&self, surface: &str) -> bool {
+        self.pages.lock().get(surface).is_some_and(|p| {
+            p.place.is_some() && p.driven_until.is_none_or(|t| Instant::now() > t)
+        })
+    }
+
+    fn driven(&self, surface: &str, ms: u64) {
+        if let Some(p) = self.pages.lock().get_mut(surface) {
+            p.driven_until = Some(Instant::now() + Duration::from_millis(ms));
+        }
+    }
+
     /// Hidden views neither paint nor take input, so park them off screen while working.
     fn awake<T>(&self, v: &Webview, surface: &str, f: impl FnOnce() -> Result<T, RpcError>) -> Result<T, RpcError> {
         let hidden = self.pages.lock().get(surface).is_none_or(|p| p.place.is_none());
@@ -407,7 +421,9 @@ impl Browsers {
             });
             let _ = v.show();
         }
+        self.driven(surface, 25_000);
         let r = f();
+        self.driven(surface, 300);
         // It may have been brought on screen in the meantime.
         if hidden && self.pages.lock().get(surface).is_none_or(|p| p.place.is_none()) {
             let _ = v.hide();
