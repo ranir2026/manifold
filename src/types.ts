@@ -3,11 +3,15 @@ export type Node =
   | { type: "split"; id: string; row: boolean; ratio: number; a: Node; b: Node };
 
 export interface Agent { kind: string; session_id: string; lifecycle: "running" | "idle" | "needsInput" }
+export interface Subagent {
+  id: string; name: string; kind: string; state: "running" | "done" | "stopped"; now: string; steps: string[];
+  task: string; result: string; started: number; ended: number | null;
+}
 export interface Git { branch: string; dirty: boolean; pr: { number: number; state: string; url: string } | null }
 
 export interface Surface {
   id: string; num: number; kind: "terminal" | "browser"; title: string; cwd: string; url: string;
-  agent: Agent | null; git: Git | null; ports: number[]; progress: number | null;
+  agent: Agent | null; subagents: Subagent[] | null; git: Git | null; ports: number[]; progress: number | null;
   loading: boolean; exited: number | null; unread: boolean;
 }
 export interface Pane { id: string; selected: string; minimized: boolean; surfaces: Surface[] }

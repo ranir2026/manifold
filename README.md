@@ -15,6 +15,7 @@ A Windows version of [cmux](https://github.com/manaflow-ai/cmux), the terminal f
 - **Agent notifications.** Blue ring on the pane, dot on the tab, badge in the sidebar, a notification list and a Windows toast. Sources: Claude Code hooks, `cmux notify`, and OSC 9, 99 and 777.
 - **Claude Code** needs no setup. Inside the app `claude` runs through a small shim that adds hooks for that launch only (`--settings`). `~/.claude/settings.json` is never edited.
 - **Claude can open panes.** Interactive sessions are told when a pane helps (servers, long runs, pages) and when it is clutter, and each message carries the list of open panes (`automation.claudeOpensPanes`). Claude's normal permission prompts still apply.
+- **Subagents at a glance.** While Claude runs subagents, a strip above the chat has one line for each: name, what it is doing now, time. Click a line for its task, latest steps and result. Finished rounds fold to one line and go with your next message (`automation.showSubagents`).
 - **Easier reading.** Roomier line spacing and margins, a floor on contrast for faint text, and lines of at most 100 characters while Claude runs (`terminal.lineHeight`, `minimumContrast`, `agentMaxColumns`).
 - **Browser panes** that scripts can drive: `cmux browser open|snapshot|click|fill|wait|screenshot ...`
 - **CLI and named pipe** with cmux's own method names (`workspace.create`, `surface.split`, ...). `cmux help`.

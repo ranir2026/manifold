@@ -32,6 +32,13 @@ pub struct Agent {
     /// running, idle or needsInput
     pub lifecycle: String,
     pub last_message: String,
+    /// Where Claude writes this session, and when the user last sent it something.
+    #[serde(skip)]
+    pub transcript: String,
+    #[serde(skip)]
+    pub since: u64,
+    #[serde(skip)]
+    pub subagents: Vec<crate::agents::Subagent>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -474,6 +481,7 @@ impl State {
             "focused": s.id == p.selected && p.id == w.focused_pane,
             "current_directory": s.cwd, "url": (s.kind == Kind::Browser).then_some(&s.url),
             "ports": s.ports, "git": s.git, "agent": s.agent, "exited": s.exited,
+            "subagents": s.agent.as_ref().map(|a| &a.subagents),
         })
     }
 
@@ -507,6 +515,7 @@ impl State {
                         "cwd": s.cwd, "url": s.url, "agent": s.agent, "git": s.git,
                         "ports": s.ports, "progress": s.progress, "loading": s.loading,
                         "exited": s.exited,
+                        "subagents": s.agent.as_ref().map(|a| &a.subagents),
                         "unread": self.notifications.iter()
                             .any(|n| !n.is_read && n.surface_id.as_deref() == Some(&s.id)),
                     })).collect::<Vec<_>>(),

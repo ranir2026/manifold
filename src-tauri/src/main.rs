@@ -314,6 +314,28 @@ fn open_path(core: &Arc<Core>, args: &[String], cwd: &str) {
     }
 }
 
+fn set_focused(core: &Core, on: bool) {
+    {
+        let mut st = core.state.lock();
+        if st.app_focused == on {
+            return;
+        }
+        st.app_focused = on;
+        if on {
+            st.mark_focused_read();
+        }
+    }
+    core.changed();
+}
+
+/// Whether one of our windows is the one the user is in, a page inside it included.
+fn in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // Lets the build script check that Windows is willing to start this file.
@@ -390,6 +412,16 @@ fn main() {
             }
             core.watch_sidebar();
             core.watch_idle_panes();
+            core.watch_subagents();
+
+            // The focus event can get lost while the window opens, so also ask Windows.
+            let c = core.clone();
+            std::thread::spawn(move || {
+                while !c.closing.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_secs(1));
+                    set_focused(&c, in_front());
+                }
+            });
 
             let c = core.clone();
             std::thread::spawn(move || loop {
@@ -431,15 +463,7 @@ fn main() {
                 }
             }
             tauri::WindowEvent::Focused(on) => {
-                let core = w.state::<Arc<Core>>();
-                {
-                    let mut st = core.state.lock();
-                    st.app_focused = *on;
-                    if *on {
-                        st.mark_focused_read();
-                    }
-                }
-                core.changed();
+                set_focused(&w.state::<Arc<Core>>(), *on);
             }
             _ => {}
         })

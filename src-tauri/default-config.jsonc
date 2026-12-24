@@ -24,6 +24,7 @@
   "automation": {
     "claudeCodeIntegration": true, // rings and status from Claude Code
     "claudeOpensPanes": true, // tell Claude it may open panes for servers, logs and pages
+    "showSubagents": true, // one line per subagent above the chat: what it is doing now
     "resumeAgentsOnRestore": true // reopen Claude sessions after a restart
   },
   // "shortcuts": { "bindings": { "newWorkspace": "ctrl+shift+n" } },

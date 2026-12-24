@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, quiet } from "./api";
 import { fill, h, icon } from "./dom";
 import { place, zone, type Rect, type Zone } from "./layout";
+import { drawAgents } from "./agents";
 import { closeOverlay, confirmBox, hold, menu, message, onOverlayChange, overlayOpen, palette, panel, type Item } from "./overlay";
 import { bindings, comboOf, DEFAULTS, pretty, type Action } from "./shortcuts";
 import "./styles.css";
@@ -419,6 +420,7 @@ function drawPanes() {
       v.append(t.el);
       wire(t, s.id);
     }
+    drawAgents(v, s.subagents ?? [], () => t.refit());
     t.setAgent(!!s.agent);
     t.show();
     const old = v.querySelector(".exited");

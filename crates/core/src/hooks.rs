@@ -17,7 +17,7 @@ A pane helps when there is something to watch or look at beside the chat:
 - it keeps running: a dev server, watcher, simulation, log
 - it takes a while: a build, install or test run of more than about 20 seconds
 - it is visual: a page, site, chart, image or HTML file that Claude just made or started
-- work runs in parallel: one pane for the long command of each subagent (subagents know about cmux only if their prompt says so)
+- a subagent runs a long command whose raw output matters (subagents know about cmux only if their prompt says so). The subagents themselves need no pane: cmux already lists what each is doing above this chat
 - the user asks for a demo of this app
 A pane is clutter for quick commands, reading, searching or editing files, git, questions, and output only Claude needs.
 
@@ -142,6 +142,12 @@ fn last_message(path: &str) -> Option<String> {
     })
 }
 
+/// Claude Code hands a session the reports of its background agents as if they were prompts.
+pub fn from_agent(prompt: &str) -> bool {
+    let p = prompt.trim_start();
+    ["<task-notification>", "<agent-message", "Another Claude session sent a message:"].iter().any(|s| p.starts_with(s))
+}
+
 /// Session ids end up on a command line, so only the shape Claude uses is accepted.
 pub fn valid_session_id(s: &str) -> bool {
     (8..=64).contains(&s.len())
@@ -174,6 +180,13 @@ mod tests {
         assert_eq!(stop(&json!({}), false).1, "Claude session completed");
         assert_eq!(stop(&json!({"error":"overloaded"}), true), ("Error".into(), "overloaded".into()));
         assert_eq!(one_line(&"a".repeat(300), 10).chars().count(), 10);
+    }
+
+    #[test]
+    fn reports_are_not_the_user() {
+        assert!(from_agent("<task-notification>\n<task-id>a1</task-id>"));
+        assert!(from_agent("Another Claude session sent a message:\n<agent-message from=\"a1\">"));
+        assert!(!from_agent("what is a <task-notification>?"));
     }
 
     #[test]

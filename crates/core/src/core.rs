@@ -55,6 +55,7 @@ pub struct Core {
     seq: std::sync::atomic::AtomicU64,
     size: Mutex<(u16, u16)>,
     pub closing: AtomicBool,
+    trackers: Mutex<HashMap<String, crate::agents::Tracker>>,
 }
 
 pub struct NewSurface {
@@ -109,6 +110,7 @@ impl Core {
             seq: Default::default(),
             size: Mutex::new((100, 30)),
             closing: AtomicBool::new(false),
+            trackers: Default::default(),
         })
     }
 
@@ -787,6 +789,51 @@ impl Core {
             std::thread::sleep(Duration::from_secs(1));
             match weak.upgrade() {
                 Some(c) if !c.closing.load(Ordering::SeqCst) => c.tidy(1.0),
+                _ => return,
+            }
+        });
+    }
+
+    // ---- subagents ----
+
+    /// Update what each Claude session's subagents are doing.
+    pub fn poll_subagents(&self) {
+        let on = self.config.read().automation.show_subagents;
+        let sessions: Vec<(String, String, u64, bool)> = self.state.lock().workspaces.iter()
+            .flat_map(|w| w.surfaces())
+            .filter_map(|s| s.agent.as_ref().map(|a| (s.id.clone(), a)))
+            .filter(|(_, a)| !a.transcript.is_empty())
+            .map(|(id, a)| (id, a.transcript.clone(), a.since, a.lifecycle == "idle"))
+            .collect();
+        let mut trackers = self.trackers.lock();
+        trackers.retain(|k, _| sessions.iter().any(|s| s.0 == *k));
+        let mut dirty = false;
+        for (id, transcript, since, idle) in sessions {
+            // Files are read without the state lock.
+            let list = if on {
+                trackers.entry(id.clone()).or_default().poll(&transcript, since, now_ms(), idle)
+            } else {
+                vec![]
+            };
+            if let Some(a) = self.state.lock().surface_mut(&id).and_then(|s| s.agent.as_mut()) {
+                if a.subagents != list {
+                    a.subagents = list;
+                    dirty = true;
+                }
+            }
+        }
+        drop(trackers);
+        if dirty {
+            self.changed();
+        }
+    }
+
+    pub fn watch_subagents(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(700));
+            match weak.upgrade() {
+                Some(c) if !c.closing.load(Ordering::SeqCst) => c.poll_subagents(),
                 _ => return,
             }
         });

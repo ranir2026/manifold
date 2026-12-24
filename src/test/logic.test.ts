@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
+import { clock, lines } from "../agents";
 import { place, zone } from "../layout";
 import { bindings, comboOf, DEFAULTS, normalize, pretty } from "../shortcuts";
+import type { Subagent } from "../types";
 
 const k = (code: string, key: string, m = "") => comboOf({ code, key, ctrlKey: m.includes("c"), altKey: m.includes("a"), shiftKey: m.includes("s") });
 
@@ -40,4 +42,18 @@ test("bindings", () => {
 
 test("no default takes a plain Ctrl+letter from the shell", () => {
   for (const c of Object.values(DEFAULTS)) expect(c).not.toMatch(/^ctrl\+[a-z]$/);
+});
+
+test("subagent strip", () => {
+  const a = (id: string, state: Subagent["state"]): Subagent => ({ id, name: id, kind: "", state, now: "", steps: [], task: "", result: "", started: 0, ended: null });
+  expect(lines([], false)).toEqual({ shown: [], summary: null, height: 0 });
+  const busy = lines([a("1", "done"), a("2", "running")], false);
+  expect([busy.shown.map((x) => x.id), busy.summary, busy.height]).toEqual([["1", "2"], null, 53]);
+  const over = [a("1", "done"), a("2", "stopped")];
+  expect([lines(over, false).shown.length, lines(over, false).height, lines(over, true).height]).toEqual([0, 31, 75]);
+  expect(lines(over, false).summary).toBe("2 subagents finished, 1 stopped early");
+  // More than fit: the working ones come first and the height stops growing.
+  const many = lines([..."123456"].map((n) => a(n, n === "6" ? "running" : "done")), false);
+  expect([many.shown[0].id, many.height]).toEqual(["6", 119]);
+  expect([clock(9400), clock(75000), clock(3661000)]).toEqual(["0:09", "1:15", "1:01:01"]);
 });

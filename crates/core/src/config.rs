@@ -71,6 +71,8 @@ pub struct AutomationConfig {
     pub claude_code_integration: bool,
     /// Tell Claude sessions that they can open panes, and when that helps.
     pub claude_opens_panes: bool,
+    /// List what each subagent is doing at the top of the pane.
+    pub show_subagents: bool,
     pub resume_agents_on_restore: bool,
     /// "user": any program running as you may connect. "off": no pipe.
     pub socket_control_mode: String,
@@ -151,6 +153,7 @@ impl Default for AutomationConfig {
         AutomationConfig {
             claude_code_integration: true,
             claude_opens_panes: true,
+            show_subagents: true,
             resume_agents_on_restore: true,
             socket_control_mode: "user".into(),
         }

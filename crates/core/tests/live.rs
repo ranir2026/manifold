@@ -394,3 +394,35 @@ fn pipe_speaks_json_lines() {
     assert_eq!(serde_json::from_str::<Value>(&s).unwrap()["name"], "workspace.created");
     assert_eq!(ask(&mut r, &mut w, "garbage")["error"]["code"], "parse_error");
 }
+
+#[test]
+fn subagents_are_listed_on_their_session() {
+    let t = T::new("cmd");
+    let id = t.call("surface.list", json!({}))["surfaces"][0]["id"].clone();
+    t.wait_text(json!({}), ">");
+    std::thread::sleep(Duration::from_millis(300));
+    let main = t.dir.join("s.jsonl");
+    let hook = |event: &str| t.call("agent.hook", json!({ "event": event, "surface_id": id,
+        "payload": { "session_id": "0199b0b8-5a1e-7d43-9d0f-3a8f4f1f2c11", "transcript_path": main } }));
+    let list = || {
+        t.core.poll_subagents();
+        t.call("surface.list", json!({}))["surfaces"][0]["subagents"].clone()
+    };
+    hook("session-start");
+    hook("prompt-submit");
+    assert_eq!(list(), json!([]));
+    let dir = t.dir.join("s").join("subagents");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("agent-a1.jsonl"), "{\"type\":\"user\",\"message\":{\"content\":\"Look\"}}\n").unwrap();
+    std::fs::write(dir.join("agent-a1.meta.json"), r#"{"description":"Look around","agentType":"Explore"}"#).unwrap();
+    let a = list();
+    assert_eq!((&a[0]["name"], &a[0]["state"], &a[0]["now"]), (&json!("Look around"), &json!("running"), &json!("Starting")));
+    assert_eq!(t.call("surface.list", json!({}))["surfaces"].as_array().unwrap().len(), 1, "no panes for subagents");
+    std::fs::write(dir.join("agent-a1.meta.json"), r#"{"description":"Look around","finished":true}"#).unwrap();
+    assert_eq!(list()[0]["state"], "done");
+    std::thread::sleep(Duration::from_millis(30));
+    hook("prompt-submit");
+    assert_eq!(list(), json!([]));
+    hook("session-end");
+    assert_eq!(list(), Value::Null);
+}

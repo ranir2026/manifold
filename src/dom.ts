@@ -36,6 +36,7 @@ const P: Record<string, string> = {
   reload: '<path d="M13 8a5 5 0 1 1-1.500-3.500M13 2v3h-3"/>',
   min: '<path d="M3 8h10"/>', max: '<rect x="3.500" y="3.500" width="9" height="9" rx="1"/>',
   chev: '<path d="m4 6 4 4 4-4"/>', pin: '<path d="M6 2h4l-.5 4L12 9H4l2.500-3L6 2ZM8 9v5"/>',
+  check: '<path d="m3.5 8.500 3 3 6-7"/>',
   external: '<path d="M9 2.500h4.500V7M13 3 7.500 8.500M11.500 9.500v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>',
 };
 export function icon(name: string, size = 14): SVGSVGElement {

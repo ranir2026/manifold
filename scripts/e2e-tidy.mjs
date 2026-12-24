@@ -7,7 +7,7 @@ await suite("tidy", { profile: process.argv[2] ?? "debug", config: { terminal: {
     await a.cmux(["new-split", "right"]);
     await a.cmux(["new-split", "right", "--command", "echo hello"]);
     await a.cmux(["new-split", "right", "--command", "ping -t localhost"]);
-    assert((await a.rpc("window.current")).active !== false, "the test window is not in front");
+    await a.until("the window to be in front", async () => (await a.rpc("system.tree")).windows[0].active === true, 5000);
     await a.until("the empty one", async () => (await hidden(a)) === "surface:2", 15000);
     await a.until("the finished one", async () => (await hidden(a)).split(",").sort().join() === "surface:2,surface:3", 15000);
     await sleep(5000);

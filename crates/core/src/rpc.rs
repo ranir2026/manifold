@@ -952,6 +952,13 @@ impl Core {
                 if let Some(c) = body["cwd"].as_str() {
                     a.cwd = c.into();
                 }
+                if let Some(t) = body["transcript_path"].as_str() {
+                    a.transcript = t.into();
+                }
+                let typed = event == "prompt-submit" && !hooks::from_agent(body["prompt"].as_str().unwrap_or(""));
+                if typed || event == "session-start" || a.since == 0 {
+                    a.since = now_ms();
+                }
                 match event {
                     "session-start" => a.lifecycle = "idle".into(),
                     "prompt-submit" => a.lifecycle = "running".into(),
