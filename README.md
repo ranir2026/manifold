@@ -1,83 +1,40 @@
+<img src="src-tauri/icons/128x128.png" width="88" alt="Manifold logo">
+
 # Manifold
 
-A Windows terminal for running several coding agents at once, written in Rust with Tauri 2, xterm.js and WebView2.
+Manifold is a Windows terminal for people who run a lot of Claude Code sessions at once. I wanted one window where I could see what every session was doing and which one was waiting on me, so I built it with Claude.
 
-## Run
+## What it does
 
-Open **Manifold** from the Start menu. `scripts/package.sh` installs the built programs to `%LOCALAPPDATA%\Programs\Manifold` and makes that entry. To uninstall, delete the folder and the entry.
+- Splits into panes and tabs, with workspaces in a sidebar that show the git branch, folder and open ports.
+- Lets you know when Claude finishes or needs an answer.
+- Keeps your past Claude sessions in the sidebar with readable titles. Click one to pick up where you left off.
+- Shows one line per subagent above the chat, so you can tell what each is working on.
+- Lets Claude open panes by itself for things worth watching, like a dev server or a long build. Panes nobody is using get tucked away.
+- Has browser panes that you or a script can control.
+- Brings your layout and sessions back after a restart.
 
-`mfld.exe` has to sit next to `Manifold.exe`. Every terminal inside the app gets the command `mfld` on its PATH; `manifold` does the same.
+New Claude sessions also connect to Remote Control, which means you can use them from the Claude phone app. This is on by default and stores those chats with Anthropic while they're connected. To turn it off, set `phoneAccess` to `false` under `automation` in the settings.
 
-## What works
+## Installing it
 
-- **Workspaces** in a sidebar with the git branch, changed-files mark, pull request (through `gh`), folder, listening ports, latest notification, status lines and progress. Drag to reorder; right-click for color, pin and rename.
-- **Panes and tabs.** Split, resize, zoom, drag tabs between panes, onto edges or onto a workspace. Panes even out whenever one opens or closes (`panes.autoResize`); sizes you set by hand last until then. Shells nobody used and commands that finished minimize to buttons in the title bar after a while (`panes.minimizeEmptyAfter`, `minimizeFinishedAfter`); nothing is closed, and a pane comes back when you click it or something runs in it.
-- **Agent notifications.** Blue ring on the pane, dot on the tab, badge in the sidebar, a notification list and a Windows toast. Sources: Claude Code hooks, `mfld notify`, and OSC 9, 99 and 777.
-- **Claude Code** needs no setup. Inside the app `claude` runs through a small shim that adds hooks for that launch only (`--settings`). `~/.claude/settings.json` is never edited.
-- **Claude can open panes.** Interactive sessions are told when a pane helps (servers, long runs, pages) and when it is clutter, and each message carries the list of open panes (`automation.claudeOpensPanes`). Claude's normal permission prompts still apply.
-- **Subagents at a glance.** While Claude runs subagents, a strip above the chat has one line for each: name, what it is doing now, time. Click a line for its task, latest steps and result. Finished rounds fold to one line and go with your next message (`automation.showSubagents`).
-- **Claude sessions in the sidebar.** Every session that ran in Manifold stays listed under the title Claude gave it. Click to go to it, or to reopen a closed one where it left off (`claude --resume`). Right-click to rename or remove it from the list; Claude's own files are left alone.
-- **Phone access.** New Claude sessions connect to Claude Code's Remote Control through its startup setting (the `--remote-control` flag makes claude.ai announce every session), so they show up on claude.ai/code and in the Claude app under your account, without phone notifications (`automation.phoneAccess`, `phoneNotifications`). Their transcripts are then stored by Anthropic while connected. `claude -p` is left out.
-- **Easier reading.** Roomier line spacing and margins, a floor on contrast for faint text, and lines of at most 100 characters while Claude runs (`terminal.lineHeight`, `minimumContrast`, `agentMaxColumns`).
-- **Browser panes** that scripts can drive: `mfld browser open|snapshot|click|fill|wait|screenshot ...`
-- **CLI and named pipe** with methods such as `workspace.create` and `surface.split`. `mfld help`.
-- **Restore.** Layout, folders, scrollback, browser pages and Claude sessions (`claude --resume`) come back after a restart.
+There's no download yet, so you'll need to build it. I've only used it on Windows 11. You need Rust, Node.js, Git for Windows and Claude Code, then run this in Git Bash.
 
-## Shortcuts
+```bash
+npm install
+npm run build
+bash scripts/cargo.sh build --workspace --release
+bash scripts/package.sh
+```
 
-App shortcuts use Ctrl+Shift, so plain Ctrl+letter still goes to the shell.
+After that, Manifold is in your Start menu. If Smart App Control is on, it may block a fresh build. The build script retries a few times, but it doesn't always get through.
 
-| | |
-|---|---|
-| Ctrl+Shift+N / T | New workspace / tab |
-| Ctrl+Shift+D / E | Split right / down |
-| Ctrl+Alt+arrows | Move between panes |
-| Alt+Shift+arrows, Ctrl+Shift+= | Resize pane, even out all |
-| Ctrl+1–9, Alt+1–9 | Go to workspace, tab |
-| Ctrl+Shift+U / I | Jump to latest unread / notification list |
-| Ctrl+Shift+M | Minimize pane |
-| Ctrl+Shift+L | Browser split |
-| Ctrl+Shift+P | Command palette (lists everything else) |
-| Ctrl+Shift+W, Ctrl+Alt+W | Close tab, workspace |
-| Ctrl+, | Settings file |
+## Using it
 
-Ctrl+click opens links. Shift+Enter makes a new line in Claude. Right-click **+** to pick a shell.
+Open a terminal and run `claude` like you normally would. There's nothing to set up, and your own Claude settings aren't touched.
 
-## Settings
+`Ctrl+Shift+D` splits to the right, `Ctrl+Shift+E` splits down, and `Ctrl+Shift+P` lists everything else. `Ctrl+,` opens the settings file. Inside Manifold you can also script the window with the `mfld` command, and `mfld help` shows what it can do.
 
-`%USERPROFILE%\.config\manifold\manifold.json`, with comments allowed. Font, colors and cursor are also read from `~/.config/ghostty/config`. Sounds are off by default.
+## Credits and license
 
-## Limits
-
-Not included: hooks for agents other than Claude Code, SSH workspaces, multiple windows, browser cookie import, auto-update.
-
-- Links that ask for a new window open as a tab, so sign-in popups that talk back to their opener may not finish.
-- While a menu or the palette is open, browser panes are hidden. Web views always draw on top.
-- Any program running as you can use the pipe. `"automation": { "socketControlMode": "off" }` turns it off.
-
-## Build and test
-
-    npm install
-    npm run build
-    bash scripts/cargo.sh build --workspace --release
-    bash scripts/package.sh
-
-| | |
-|---|---|
-| `bash scripts/cargo.sh test --workspace` | Unit tests, and real shells without a window |
-| `npm test` | Interface logic |
-| `node scripts/e2e-{ui,browser,session,agents,tidy}.mjs [release]` | The real app in a throwaway profile |
-| `node scripts/e2e-claude.mjs [release]` | One real, short Claude turn |
-
-Smart App Control sometimes blocks a freshly built program (os error 4551). `scripts/cargo.sh` rebuilds that piece and tries again; it does not touch the security setting.
-
-## Layout
-
-    crates/core   state, split tree, ConPTY, screen, API, pipe, session
-    crates/cli    mfld.exe and the claude shim
-    src-tauri     window, browser panes, toasts
-    src           interface
-
-## License
-
-GPL-3.0-or-later. Manifold is derived from [cmux](https://github.com/manaflow-ai/cmux), copyright Manaflow, Inc. and contributors, and is not affiliated with them. See `LICENSE`.
+Manifold is based on [cmux](https://github.com/manaflow-ai/cmux) by Manaflow, which is a Mac app. This is a separate project and isn't affiliated with them. It's released under the GPL, version 3 or later, and the full text is in [LICENSE](LICENSE).
