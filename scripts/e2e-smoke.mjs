@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { assert, shots, sleep, suite } from "./e2e.mjs";
 
-await suite("smoke", {}, {
+await suite("smoke", { profile: process.argv[2] ?? "debug",}, {
   "draws a terminal": async (a) => {
     await a.until("a prompt", async () => (await a.cmux(["read-screen"])).includes(">"));
     await a.js(`document.querySelector(".xterm textarea").focus()`);

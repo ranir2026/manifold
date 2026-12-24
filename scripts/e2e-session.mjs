@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { assert, shots, sleep, suite } from "./e2e.mjs";
 
-await suite("session", { config: { terminal: { shell: "powershell" }, notifications: { desktop: false } } }, {
+await suite("session", { profile: process.argv[2] ?? "debug", config: { terminal: { shell: "powershell" }, notifications: { desktop: false } } }, {
   "sidebar shows branch, dirty mark and ports": async (a) => {
     const repo = join(a.dir, "repo");
     mkdirSync(repo);
@@ -55,6 +55,7 @@ await suite("session", { config: { terminal: { shell: "powershell" }, notificati
     const text = await a.cmux(["read-screen", "--scrollback"]);
     assert(text.includes("rememberme") && text.includes("-- restored --"), text);
     await a.until("new prompt", async () => (await a.cmux(["read-screen"])).includes("PS "));
+    await a.until("branch", () => a.js(`document.querySelector(".ws.on .path")?.textContent.startsWith("feature/x* •")`));
     await sleep(400);
     await a.shot(join(shots, "restored.png"));
   },

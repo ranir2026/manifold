@@ -6,7 +6,7 @@ const tab = (a, i) => a.js(`(() => { const r = document.querySelectorAll(".tab")
 const pane = (a, i, fx, fy) => a.js(`(() => { const r = document.querySelectorAll(".pane")[${i}].getBoundingClientRect(); return [r.x + r.width * ${fx}, r.y + r.height * ${fy}]; })()`);
 const ready = (a, s) => a.until(`prompt in ${s}`, async () => (await a.cmux(["read-screen", "--surface", s])).includes(">"));
 
-await suite("ui", {}, {
+await suite("ui", { profile: process.argv[2] ?? "debug",}, {
   "new tab, and switching tabs keeps each terminal's text": async (a) => {
     await ready(a, "surface:1");
     await a.cmux(["send", "--surface", "surface:1", "echo first%OS%\\n"]);

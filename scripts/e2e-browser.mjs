@@ -19,7 +19,7 @@ const b = (a, ...x) => a.cmux(["browser", ...x]).then((s) => s.trimEnd());
 const fails = async (p, m) => { try { await p; } catch (e) { assert(e.message.includes(m), `wrong error: ${e.message}`); return; } throw new Error(`expected an error with "${m}"`); };
 let ref;
 
-await suite("browser", {}, {
+await suite("browser", { profile: process.argv[2] ?? "debug",}, {
   "opens in a split and loads": async (a) => {
     await b(a, "open", url);
     await b(a, "wait", "--load", "--url-contains", "127.0.0.1");

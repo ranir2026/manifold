@@ -285,7 +285,7 @@ function makePane(p: Pane): PaneEl {
       h("button.icon", { "aria-label": "New browser tab", title: "New browser tab", onclick: act("surface.create", { type: "browser" }) }, icon("globe")),
       h("button.icon", { "aria-label": "Split right", title: tip("Split right", "splitRight"), onclick: act("surface.split", { direction: "right" }) }, icon("right")),
       h("button.icon", { "aria-label": "Split down", title: tip("Split down", "splitDown"), onclick: act("surface.split", { direction: "down" }) }, icon("down")))),
-    h("div.ring")) as unknown as PaneEl;
+    h("div.ring", { onanimationend: (ev: Event) => (ev.target as HTMLElement).classList.remove("flash") })) as unknown as PaneEl;
   e.tabs = tabs;
   e.map = new Map();
   e.addEventListener("pointerdown", () => { if (current()?.focused_pane !== id) quiet("pane.focus", { pane_id: id }); });

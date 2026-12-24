@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 cmux-core = { path = "../crates/core" }
-tauri = { version = "2", features = ["unstable"] }
+tauri = { version = "2", features = ["unstable", "devtools"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
