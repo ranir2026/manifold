@@ -340,7 +340,7 @@ impl Terminal {
     }
 
     pub fn ack(&self, bytes: usize) {
-        let _ = self.unacked.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+        let _ = self.unacked.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
             Some(v.saturating_sub(bytes))
         });
         let _g = self.acked.0.lock();

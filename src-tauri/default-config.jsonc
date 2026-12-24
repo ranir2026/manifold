@@ -1,0 +1,25 @@
+{
+  // cmux settings. Save, then press Ctrl+Shift+, to reload. Delete a line to get its default back.
+  "terminal": {
+    "shell": "powershell", // powershell, pwsh, cmd, bash, wsl, or ["program", "arg"]
+    "fontFamily": "Cascadia Mono, Consolas, monospace",
+    "fontSize": 13,
+    "scrollback": 10000,
+    "copyOnSelect": false
+    // "theme": { "background": "#1e1e1e", "foreground": "#d4d4d4" }
+  },
+  "notifications": {
+    "desktop": true,
+    "sound": false,
+    "suppressWhenAppFocused": false
+  },
+  "automation": {
+    "claudeCodeIntegration": true, // rings and status from Claude Code
+    "resumeAgentsOnRestore": true // reopen Claude sessions after a restart
+  },
+  // "shortcuts": { "bindings": { "newWorkspace": "ctrl+shift+n" } },
+  // Extra entries for the command palette, run in a new tab.
+  "commands": [
+    // { "name": "Dev server", "command": "npm run dev" }
+  ]
+}

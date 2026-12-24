@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run cargo; when Smart App Control blocks a freshly linked build script or test, relink that one
+# package and try again. Gives up after a few rounds. Never touches the security setting.
+# Usage: scripts/cargo.sh build --workspace
+cd "$(dirname "$0")/.." || exit 1
+log=$(mktemp)
+for round in 1 2 3 4 5 6; do
+  cargo "$@" 2>&1 | tee "$log"
+  code=${PIPESTATUS[0]}
+  [ "$code" = 0 ] && break
+  grep -q "os error 4551" "$log" || break
+  blocked=$(grep -oE "(custom build command for|could not execute process) .[^\`]*" "$log" | grep -oE "build command for .*" | sed -E 's/.*for .//; s/ .*//' | sort -u)
+  echo ">> Smart App Control blocked: ${blocked:-a test or program}; relinking (round $round)"
+  if [ -n "$blocked" ]; then for p in $blocked; do cargo clean -p "$p" 2>/dev/null; done
+  else touch crates/*/src/*.rs crates/core/tests/*.rs src-tauri/src/*.rs; fi
+done
+# A build can succeed and still leave a program Windows refuses to start.
+if [ "$code" = 0 ] && [ "$1" = build ]; then
+  dir=debug; case " $* " in *" --release "*) dir=release;; esac
+  for round in 1 2 3 4 5 6; do
+    out=$("target/$dir/cmux.exe" version 2>&1) && break
+    echo ">> cmux.exe was blocked; relinking (round $round)"
+    touch crates/cli/src/main.rs; cargo "$@" 2>&1 | tail -1
+  done
+  "target/$dir/cmux.exe" version || code=1
+fi
+rm -f "$log"
+exit "$code"

@@ -1,1 +1,400 @@
-fn main() {}
+#![windows_subsystem = "windows"]
+
+mod browser;
+mod toast;
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::Arc;
+use std::time::Duration;
+
+use base64::Engine;
+use cmux_core::model::{now_ms, Notification};
+use cmux_core::{config, server, Core, Host, RpcResult};
+use serde_json::{json, Value};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Emitter, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder};
+
+use browser::Browsers;
+
+pub const MAIN: &str = "main";
+
+struct Window {
+    app: AppHandle,
+    draw: SyncSender<()>,
+    browsers: Arc<Browsers>,
+}
+
+impl Host for Window {
+    fn changed(&self) {
+        // A full queue already means "draw soon".
+        let _ = self.draw.try_send(());
+    }
+    fn emit(&self, event: &str, payload: Value) {
+        let _ = self.app.emit_to(MAIN, event, payload);
+    }
+    fn browser(&self, method: &str, surface: &str, params: &Value) -> RpcResult {
+        self.browsers.call(method, surface, params)
+    }
+    fn toast(&self, n: &Notification, sound: bool) {
+        toast::show(&self.app, n, sound);
+        if let Some(w) = self.app.get_window(MAIN) {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+    }
+    fn focus_window(&self) {
+        focus_window(&self.app);
+    }
+}
+
+pub fn focus_window(app: &AppHandle) {
+    if let Some(w) = app.get_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+type Res<T> = Result<T, String>;
+
+/// Browser panes load arbitrary pages. The capability file already denies them; this is the
+/// second lock on the same door.
+fn own(w: &Webview) -> Res<()> {
+    if w.label() == MAIN { Ok(()) } else { Err("not allowed".into()) }
+}
+
+#[tauri::command]
+async fn rpc(webview: Webview, core: State<'_, Arc<Core>>, method: String, params: Value) -> Res<Value> {
+    own(&webview)?;
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.call(&method, &params).map_err(|e| e.message))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn snapshot(webview: Webview, core: State<'_, Arc<Core>>) -> Res<Value> {
+    own(&webview)?;
+    let v = core.state.lock().snapshot();
+    Ok(v)
+}
+
+#[tauri::command]
+fn attach(
+    webview: Webview,
+    core: State<'_, Arc<Core>>,
+    surface: String,
+    channel: Channel<InvokeResponseBody>,
+) -> Res<Value> {
+    own(&webview)?;
+    let t = core.term(&surface).ok_or("not running")?;
+    let r = t.attach(Box::new(move |b| {
+        let _ = channel.send(InvokeResponseBody::Raw(b.to_vec()));
+    }));
+    Ok(json!({
+        "cols": r.cols, "rows": r.rows, "attach_id": r.attach_id,
+        "data": base64::engine::general_purpose::STANDARD.encode(r.data),
+    }))
+}
+
+#[tauri::command]
+fn detach(webview: Webview, core: State<'_, Arc<Core>>, surface: String, attach_id: u64) -> Res<()> {
+    own(&webview)?;
+    if let Some(t) = core.term(&surface) {
+        t.detach(attach_id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn ack(webview: Webview, core: State<'_, Arc<Core>>, surface: String, bytes: usize) -> Res<()> {
+    own(&webview)?;
+    if let Some(t) = core.term(&surface) {
+        t.ack(bytes);
+    }
+    Ok(())
+}
+
+/// Async so a program that stopped reading its input cannot freeze the window; one writer per
+/// terminal keeps keystrokes in order.
+#[tauri::command]
+fn input(webview: Webview, writers: State<'_, Writers>, core: State<'_, Arc<Core>>, surface: String, data: String) -> Res<()> {
+    own(&webview)?;
+    let mut map = writers.0.lock();
+    let mut data = data.into_bytes();
+    if let Some(tx) = map.get(&surface) {
+        match tx.send(data) {
+            Ok(()) => return Ok(()),
+            Err(e) => data = e.0,
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (c, s) = (core.inner().clone(), surface.clone());
+    std::thread::spawn(move || {
+        while let Ok(d) = rx.recv() {
+            match c.term(&s) {
+                Some(t) => drop(t.write(&d)),
+                None => return,
+            }
+        }
+    });
+    let _ = tx.send(data);
+    map.insert(surface, tx);
+    Ok(())
+}
+
+#[derive(Default)]
+struct Writers(parking_lot::Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Vec<u8>>>>);
+
+#[tauri::command]
+fn resize(webview: Webview, core: State<'_, Arc<Core>>, surface: String, cols: u16, rows: u16) -> Res<()> {
+    own(&webview)?;
+    if let Some(t) = core.term(&surface) {
+        t.resize(cols, rows);
+        core.set_size_hint(cols, rows);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_ratio(webview: Webview, core: State<'_, Arc<Core>>, workspace: String, split: String, ratio: f64) -> Res<()> {
+    own(&webview)?;
+    if let Some(w) = core.state.lock().ws_mut(&workspace) {
+        w.layout.set_ratio(&split, ratio);
+    }
+    core.changed();
+    Ok(())
+}
+
+#[tauri::command]
+async fn place_browsers(webview: Webview, b: State<'_, Arc<Browsers>>, places: Vec<browser::Place>) -> Res<()> {
+    own(&webview)?;
+    let b = b.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || b.place(places)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn focus_browser(webview: Webview, b: State<'_, Arc<Browsers>>, surface: Option<String>) -> Res<()> {
+    own(&webview)?;
+    match surface {
+        Some(s) => b.focus(&s),
+        None => drop(webview.set_focus()),
+    }
+    Ok(())
+}
+
+/// Key combinations the app keeps for itself even while a web page has focus.
+#[tauri::command]
+fn set_shortcuts(webview: Webview, b: State<'_, Arc<Browsers>>, keys: Vec<String>) -> Res<()> {
+    own(&webview)?;
+    *b.shortcuts.lock() = keys.into_iter().collect();
+    Ok(())
+}
+
+#[tauri::command]
+fn open_external(webview: Webview, url: String) -> Res<()> {
+    own(&webview)?;
+    let l = url.to_ascii_lowercase();
+    if !(l.starts_with("http://") || l.starts_with("https://")) {
+        return Err("only web links can be opened".into());
+    }
+    shell_open(&url);
+    Ok(())
+}
+
+#[tauri::command]
+fn open_config(webview: Webview) -> Res<()> {
+    own(&webview)?;
+    let path = config::config_path();
+    if !path.exists() {
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, include_str!("../default-config.jsonc")).map_err(|e| e.to_string())?;
+    }
+    std::process::Command::new("notepad.exe").arg(&path).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn shell_open(target: &str) {
+    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let t = HSTRING::from(target);
+    unsafe { ShellExecuteW(None, w!("open"), &t, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+}
+
+#[tauri::command]
+fn quit(webview: Webview, app: AppHandle) -> Res<()> {
+    own(&webview)?;
+    finish(&app);
+    Ok(())
+}
+
+fn finish(app: &AppHandle) {
+    let core = app.state::<Arc<Core>>().inner().clone();
+    if core.closing.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Some(w) = app.get_window(MAIN) {
+        let _ = w.hide();
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = core.save_session();
+        core.shutdown();
+        app.exit(0);
+    });
+}
+
+/// Put cmux.exe and its claude alias where terminals look first.
+fn install_tools(bin: &Path) {
+    let Some(src) = std::env::current_exe().ok().map(|e| e.with_file_name("cmux.exe")) else { return };
+    let _ = std::fs::create_dir_all(bin);
+    let Ok(new) = std::fs::read(&src) else { return };
+    for name in ["cmux.exe", "claude.exe"] {
+        let to = bin.join(name);
+        if std::fs::read(&to).is_ok_and(|old| old == new) {
+            continue;
+        }
+        // A running program cannot be overwritten, but it can be renamed out of the way.
+        let old = bin.join(format!("{name}.old"));
+        let _ = std::fs::remove_file(&old);
+        let _ = std::fs::rename(&to, &old);
+        let _ = std::fs::copy(&src, &to);
+        let _ = std::fs::remove_file(&old);
+    }
+}
+
+fn open_path(core: &Arc<Core>, args: &[String], cwd: &str) {
+    let Some(p) = args.iter().skip(1).find(|a| !a.starts_with('-')) else { return };
+    let p = Path::new(cwd).join(p);
+    if p.is_dir() {
+        let _ = core.call("workspace.create", &json!({ "cwd": p.to_string_lossy(), "focus": true }));
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    // Set together by the tests, so they never touch the real session.
+    let test_dir = std::env::var_os("CMUX_DATA_DIR").map(PathBuf::from);
+    let isolated = test_dir.is_some();
+    let data_dir = test_dir.unwrap_or_else(|| {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(config::home).join("cmux-win")
+    });
+    let pipe = match std::env::var("CMUX_APP_PIPE") {
+        Ok(p) if isolated => p,
+        _ => server::default_pipe(),
+    };
+    let webview_args = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok().filter(|_| isolated);
+    cmux_core::core::scrub_environment();
+    for k in ["CMUX_DATA_DIR", "CMUX_APP_PIPE"] {
+        std::env::remove_var(k);
+    }
+
+    let (cfg, cfg_error) = config::load(&config::config_path());
+    let bin_dir = data_dir.join("bin");
+    install_tools(&bin_dir);
+    let core = Core::new(data_dir.clone(), bin_dir, pipe, cfg);
+    *core.config_error.lock() = cfg_error;
+
+    let mut builder = tauri::Builder::default();
+    if !isolated {
+        let c = core.clone();
+        builder = builder.plugin(tauri_plugin_single_instance::init(move |app, args, cwd| {
+            focus_window(app);
+            open_path(&c, &args, &cwd);
+        }));
+    }
+    let last_close = AtomicU64::new(0);
+    builder
+        .manage(core.clone())
+        .manage(Writers::default())
+        .invoke_handler(tauri::generate_handler![
+            rpc, snapshot, attach, detach, ack, input, resize, set_ratio, place_browsers,
+            focus_browser, set_shortcuts, open_external, open_config, quit
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            toast::register();
+            let browsers = Browsers::new(handle.clone(), core.clone(), data_dir.join("browser"));
+            app.manage(browsers.clone());
+
+            let (draw, wake) = sync_channel(1);
+            core.set_host(Arc::new(Window { app: handle.clone(), draw, browsers: browsers.clone() }));
+            let (c, h, b) = (core.clone(), handle.clone(), browsers);
+            std::thread::spawn(move || {
+                while wake.recv().is_ok() {
+                    // Gather bursts into one frame.
+                    std::thread::sleep(Duration::from_millis(12));
+                    let _ = wake.try_recv();
+                    let snap = c.state.lock().snapshot();
+                    let _ = h.emit_to(MAIN, "state", snap);
+                    b.sweep();
+                }
+            });
+
+            if !core.restore_session() {
+                core.ensure_workspace().map_err(|e| e.message)?;
+            }
+            let here = std::env::current_dir().unwrap_or_default();
+            open_path(&core, &args, &here.to_string_lossy());
+            if core.config.read().automation.socket_control_mode != "off" {
+                if let Err(e) = server::serve(core.clone()) {
+                    *core.config_error.lock() = Some(format!("The cmux command is unavailable: {e}"));
+                }
+            }
+            core.watch_sidebar();
+
+            let c = core.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(30));
+                if c.closing.load(Ordering::SeqCst) {
+                    return;
+                }
+                let _ = c.save_session();
+            });
+
+            let mut w = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+                .title("cmux")
+                .inner_size(1280.0, 800.0)
+                .min_inner_size(560.0, 320.0)
+                .decorations(false)
+                .shadow(true)
+                .enable_clipboard_access()
+                .background_color(tauri::window::Color(30, 30, 30, 255))
+                .disable_drag_drop_handler()
+                .data_directory(data_dir.join("ui"));
+            if let Some(a) = &webview_args {
+                w = w.additional_browser_args(a);
+            }
+            w.build()?;
+            Ok(())
+        })
+        .on_window_event(move |w, e| match e {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                // The page may ask first. Closing twice means the page is not answering.
+                let now = now_ms();
+                if now - last_close.swap(now, Ordering::SeqCst) < 4000 {
+                    finish(w.app_handle());
+                } else {
+                    let _ = w.app_handle().emit_to(MAIN, "close-requested", ());
+                }
+            }
+            tauri::WindowEvent::Focused(on) => {
+                let core = w.state::<Arc<Core>>();
+                {
+                    let mut st = core.state.lock();
+                    st.app_focused = *on;
+                    if *on {
+                        st.mark_focused_read();
+                    }
+                }
+                core.changed();
+            }
+            _ => {}
+        })
+        .run(tauri::generate_context!())
+        .expect("cmux could not start");
+}

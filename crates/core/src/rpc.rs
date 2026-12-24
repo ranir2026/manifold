@@ -274,6 +274,7 @@ impl Core {
                 "path": config::config_path().to_string_lossy(),
                 "error": *self.config_error.lock(),
                 "shells": crate::shell::available(),
+                "home": config::home().to_string_lossy(),
             })),
             "config.reload" => {
                 let (c, e) = config::load(&config::config_path());
