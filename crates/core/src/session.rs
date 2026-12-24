@@ -70,8 +70,6 @@ impl Core {
             c.automation.resume_agents_on_restore && c.automation.claude_code_integration
         };
         let mut start = vec![];
-        // Their subagents ended with the app.
-        let mut old_views = vec![];
         {
             let mut st = self.state.lock();
             for mut w in saved.workspaces.into_iter().filter(consistent) {
@@ -79,10 +77,6 @@ impl Core {
                 for p in &mut w.panes {
                     for s in &mut p.surfaces {
                         let agent = s.agent.take();
-                        if s.view.is_some() {
-                            old_views.push(s.id.clone());
-                            continue;
-                        }
                         if s.kind == Kind::Terminal {
                             let command = agent
                                 .filter(|a| resume && a.kind == "claude" && valid_session_id(&a.session_id))
@@ -92,9 +86,6 @@ impl Core {
                     }
                 }
                 st.workspaces.push(w);
-            }
-            for id in old_views {
-                self.detach_surface(&mut st, &id);
             }
             let pick = match st.ws(&saved.selected) {
                 Some(w) => Some(w.id.clone()),

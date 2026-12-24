@@ -55,8 +55,6 @@ pub struct Core {
     seq: std::sync::atomic::AtomicU64,
     size: Mutex<(u16, u16)>,
     pub closing: AtomicBool,
-    /// Subagents that just started; the quick ones never get a view.
-    pub(crate) starting: Mutex<std::collections::HashSet<String>>,
 }
 
 pub struct NewSurface {
@@ -65,12 +63,11 @@ pub struct NewSurface {
     pub command: Option<String>,
     pub shell: Option<config::Shell>,
     pub url: Option<String>,
-    pub view: Option<AgentView>,
 }
 
 impl Default for NewSurface {
     fn default() -> Self {
-        NewSurface { kind: Kind::Terminal, cwd: None, command: None, shell: None, url: None, view: None }
+        NewSurface { kind: Kind::Terminal, cwd: None, command: None, shell: None, url: None }
     }
 }
 
@@ -112,7 +109,6 @@ impl Core {
             seq: Default::default(),
             size: Mutex::new((100, 30)),
             closing: AtomicBool::new(false),
-            starting: Default::default(),
         })
     }
 
@@ -318,8 +314,6 @@ impl Core {
     fn build_surface(&self, n: &NewSurface, inherit: &str) -> Surface {
         let mut s = Surface::new(n.kind);
         s.shell = n.shell.clone();
-        s.view = n.view.clone();
-        s.loading = n.view.is_some();
         s.url = n.url.clone().unwrap_or_default();
         if n.kind == Kind::Browser && s.url.is_empty() {
             s.url = self.config.read().browser.home.clone();
@@ -477,7 +471,7 @@ impl Core {
     }
 
     /// Take a surface out of the tree, removing the pane and workspace it leaves empty.
-    pub(crate) fn detach_surface(&self, st: &mut State, id: &str) -> Option<Surface> {
+    fn detach_surface(&self, st: &mut State, id: &str) -> Option<Surface> {
         let at = st.find_surface(id)?;
         let w = &mut st.workspaces[at.ws];
         let p = &mut w.panes[at.pane];
@@ -725,7 +719,7 @@ impl Core {
 
     /// Minimize panes nobody uses, and bring back the ones that came to life. `secs` is the time
     /// since the last call. Time only counts while the user can see the pane sitting there.
-    pub fn tidy(self: &Arc<Self>, secs: f64) {
+    pub fn tidy(&self, secs: f64) {
         let cfg = self.config.read().panes.clone();
         let limit = |n: u32| (n > 0).then_some(n as f64);
         let (empty, finished) = (limit(cfg.minimize_empty_after), limit(cfg.minimize_finished_after));
@@ -743,7 +737,7 @@ impl Core {
                 let mut hide = vec![];
                 for p in &mut w.panes {
                     let busy = p.surfaces.iter().any(|s| {
-                        s.agent.is_some() || s.view.as_ref().is_some_and(|v| !v.done) || act.get(&s.id) == Some(&Activity::Busy)
+                        s.agent.is_some() || act.get(&s.id) == Some(&Activity::Busy)
                     });
                     if busy {
                         p.keep = false;
@@ -759,7 +753,6 @@ impl Core {
                             && s.agent.is_none() && !unread.contains(&s.id);
                         let n = match (s.kind, act.get(&s.id)) {
                             _ if !quiet => None,
-                            _ if s.view.is_some() => empty.filter(|_| s.view.as_ref().is_some_and(|v| v.done)),
                             (Kind::Browser, _) if matches!(s.url.as_str(), "" | "about:blank") => empty,
                             (Kind::Terminal, Some(Activity::Unused)) => empty,
                             (Kind::Terminal, Some(Activity::Finished)) => finished,
@@ -786,108 +779,6 @@ impl Core {
         if dirty {
             self.changed();
         }
-        self.close_views(|v, st| st.surface(&v.owner).is_none_or(|s| s.agent.is_none()));
-    }
-
-    // ---- subagent views ----
-
-    /// Views that match, except one the user is in or brought back.
-    pub(crate) fn close_views(self: &Arc<Self>, gone: impl Fn(&AgentView, &State) -> bool) {
-        let ids: Vec<String> = {
-            let st = self.state.lock();
-            st.workspaces.iter().flat_map(|w| w.panes.iter().map(move |p| (w, p)))
-                .filter(|(w, p)| !p.keep && !(st.selected == w.id && w.focused_pane == p.id))
-                .flat_map(|(_, p)| &p.surfaces)
-                .filter(|s| s.view.as_ref().is_some_and(|v| gone(v, &st)))
-                .map(|s| s.id.clone()).collect()
-        };
-        for id in ids {
-            let _ = self.close_surface(&id);
-        }
-    }
-
-    pub(crate) fn subagent_started(self: &Arc<Self>, owner: &str, agent: &str, kind: &str, transcript: &std::path::Path) {
-        // Resumed: its view may still be here.
-        let again = {
-            let mut st = self.state.lock();
-            let s = st.workspaces.iter_mut().flat_map(|w| &mut w.panes).flat_map(|p| &mut p.surfaces)
-                .find(|s| s.view.as_ref().is_some_and(|v| v.agent_id == agent));
-            s.map(|s| {
-                s.loading = true;
-                s.view.as_mut().map(|v| v.done = false)
-            }).is_some()
-        };
-        if again || !self.starting.lock().insert(agent.into()) {
-            return;
-        }
-        let (core, owner, agent, kind) = (Arc::downgrade(self), owner.to_string(), agent.to_string(), kind.to_string());
-        let path = transcript.to_string_lossy().into_owned();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(1200));
-            let Some(core) = core.upgrade() else { return };
-            // One at a time, so each sees where the last one went. Gone means it already finished.
-            let mut starting = core.starting.lock();
-            if starting.remove(&agent) && !core.closing.load(Ordering::SeqCst) {
-                let _ = core.open_view(&owner, &agent, &kind, path);
-            }
-        });
-    }
-
-    fn open_view(self: &Arc<Self>, owner: &str, agent: &str, kind: &str, path: String) -> Result<(), RpcError> {
-        const MAX: usize = 3;
-        let exe = self.bin_dir.join("cmux.exe").to_string_lossy().into_owned();
-        let n = NewSurface {
-            shell: Some(config::Shell::Argv(vec![exe, "agent-view".into(), path, kind.into()])),
-            view: Some(AgentView { agent_id: agent.into(), owner: owner.into(), done: false }),
-            ..Default::default()
-        };
-        let (ws, zoomed, target, dir, tab) = {
-            let st = self.state.lock();
-            let Some(at) = st.find_surface(owner) else { return fail("not_found", "surface is gone") };
-            let w = &st.workspaces[at.ws];
-            let mine = &w.panes[at.pane].id;
-            let order = w.visible_layout().panes();
-            let seen: Vec<&Pane> = order.iter().filter(|p| *p != mine).filter_map(|p| w.pane(p)).collect();
-            let views: Vec<&&Pane> = seen.iter().filter(|p| p.surfaces.iter().all(|s| s.view.is_some())).collect();
-            let tab = (views.len() >= MAX)
-                .then(|| views.iter().min_by_key(|p| p.surfaces.len()).map(|p| p.id.clone())).flatten();
-            // Under what is already beside the chat, so the chat keeps its width.
-            let (target, dir) = match views.last().copied().or(seen.last()) {
-                Some(p) => (p.selected.clone(), Dir::Down),
-                None => (owner.to_string(), Dir::Right),
-            };
-            (w.id.clone(), w.zoomed, target, dir, tab)
-        };
-        match tab {
-            Some(p) => self.add_surface(&ws, &p, n, false)?,
-            None => self.split(&target, dir, n, false)?,
-        };
-        if zoomed {
-            if let Some(w) = self.state.lock().ws_mut(&ws) {
-                w.zoomed = true;
-            }
-            self.changed();
-        }
-        Ok(())
-    }
-
-    /// Mark a view by agent or surface. Returns whether it is done.
-    pub(crate) fn view_done(&self, find: impl Fn(&Surface, &AgentView) -> bool, done: Option<bool>) -> Option<bool> {
-        let (now, dirty) = {
-            let mut st = self.state.lock();
-            let s = st.workspaces.iter_mut().flat_map(|w| &mut w.panes).flat_map(|p| &mut p.surfaces)
-                .find(|s| s.view.as_ref().is_some_and(|v| find(s, v)))?;
-            let v = s.view.as_mut()?;
-            let was = v.done;
-            v.done = done.unwrap_or(was);
-            let now = v.done;
-            s.loading = !now;
-            (now, was != now)
-        };
-        if dirty {
-            self.changed();
-        }
-        Some(now)
     }
 
     pub fn watch_idle_panes(self: &Arc<Self>) {
@@ -918,7 +809,6 @@ impl Core {
                         let site: String = site.chars().filter(|c| !c.is_whitespace()).take(80).collect();
                         format!("browser on {}", if site.is_empty() { "a blank page" } else { &site })
                     }
-                    _ if s.view.is_some() => "live view of a subagent, managed by cmux".into(),
                     _ if s.agent.is_some() => "another Claude session".into(),
                     (_, Some(Activity::Unused)) => "empty shell, free to use".into(),
                     (_, Some(Activity::Finished)) => "shell, its command has finished".into(),
