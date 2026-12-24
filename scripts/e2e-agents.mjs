@@ -50,7 +50,7 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
     for (const event of ["session-start", "prompt-submit"]) await a.rpc("agent.hook", { event, surface_id: s, payload: { session_id: id } });
     await a.until("spinner", () => a.js(`!!document.querySelector(".ws.on .spin")`));
     await a.js(`document.querySelector(".caption .close").click()`);
-    await a.until("question", () => a.js(`document.querySelector(".dialog h2")?.textContent === "Quit cmux?"`));
+    await a.until("question", () => a.js(`document.querySelector(".dialog h2")?.textContent === "Quit Manifold?"`));
     await a.shot(join(shots, "quit.png"));
     await a.js(`document.querySelector(".dialog .primary").click()`);
     await Promise.race([a.gone, sleep(15000).then(() => { throw new Error("did not quit"); })]);

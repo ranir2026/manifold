@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Manifold logo ideas</title>
+<meta name="claude:search" content="Six app icon ideas for Manifold, a terminal app that runs several coding agents at once. Each logo is shown large, at small icon sizes, and in a taskbar on light and dark. A logo sheet or brand concept board.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141414);--ink:light-dark(#141414,#f2f2f2);--dim:light-dark(#555,#b5b5b5);--line:light-dark(#ddd,#333)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:36px max(4vw,16px) 56px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 28px;letter-spacing:-.02em}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:44px 32px}
+article>svg{width:100%;height:auto;display:block}
+h2{font-size:22px;margin:16px 0 4px;line-height:1.2}p{margin:0;color:var(--dim)}
+.sizes{display:flex;align-items:center;gap:14px;margin-top:14px}
+.bar{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px}
+.lt{background:#eef0f3}.dk{background:#1c1c1f}
+svg{flex:none}
+</style></head><body><main><h1>Six logos for Manifold</h1><section id="g"></section></main>
+<script>{
+const pipe=(d,c,w=34)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const L=[
+["A","Arches","A lowercase m drawn as one pipe with three outlets. Letter and meaning are the same shape.","#ff5a36",
+ pipe("M58 194V108a35 35 0 0 1 70 0V194M128 108a35 35 0 0 1 70 0V194","#fff4ea",36)],
+["B","Inlet","One line comes in at the top and leaves as three: you, and the agents you start.","#0e4a3f",
+ pipe("M128 50V200M128 92H94a36 36 0 0 0-36 36V200M128 92h34a36 36 0 0 1 36 36V200","#d9f56b",30)],
+["C","Fold","A capital M folded from a single strip. This one plays on “many folds”.","#f3ecdf",
+ `<path d="M46 62H90V198H46Z" fill="#f0643c"/><path d="M166 62H210V198H166Z" fill="#d94a24"/><path d="M46 62H90L150 170H106Z" fill="#8f2410"/><path d="M210 62H166L106 170H150Z" fill="#ff9a73"/>`],
+["D","Confluence","Four coloured lines, one per agent, running together into one.","#ffd23f",
+ [[52,"#e0402a"],[103,"#1d5fd1"],[153,"#0f8a5f"],[204,"#7a2fa0"]].map(([x,c])=>pipe(`M${x} 50V74C${x} 132 128 118 128 170`,c,24)).join("")+pipe("M128 168V206","#1b1b1b",30)],
+["E","Panes","The app’s own layout: one big chat with three helpers beside it.","#f5f5f2",
+ `<rect x="44" y="50" width="96" height="156" rx="16" fill="#1b1b1b"/><rect x="152" y="50" width="60" height="44" rx="13" fill="#ff5a36"/><rect x="152" y="106" width="60" height="44" rx="13" fill="#ffb524"/><rect x="152" y="162" width="60" height="44" rx="13" fill="#14a37f"/>`],
+["F","Surface","The mathematician’s manifold: a curved sheet made of flowing lines.","#43206b",
+ [0,1,2,3,4].map(i=>pipe(`M44 ${76+i*26}C92 ${22+i*38} 158 ${142+i*14} 212 ${70+i*29}`,["#ffd7ef","#ffb3df","#ff8fcb","#ff6db5","#f94d9d"][i],15)).join("")],
+];
+const svg=(l,s)=>`<svg viewBox="0 0 256 256" ${s?`width="${s}" height="${s}"`:""} role="img" aria-label="${l[1]} logo"><rect x="8" y="8" width="240" height="240" rx="56" fill="${l[3]}"/>${l[4]}</svg>`;
+self.LOGOS=Object.fromEntries(L.map(l=>[l[0],svg(l)]));
+document.getElementById("g").innerHTML=L.map(l=>`<article>${svg(l)}<h2>${l[0]}. ${l[1]}</h2><p>${l[2]}</p><div class="sizes"><div class="bar lt">${svg(l,40)}${svg(l,24)}${svg(l,16)}</div><div class="bar dk">${svg(l,40)}${svg(l,24)}${svg(l,16)}</div></div></article>`).join("");
+}</script></body></html>

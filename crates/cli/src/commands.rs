@@ -4,7 +4,7 @@ use crate::client::{default_pipe, Client, Res};
 use crate::{browser, claude};
 
 const HELP: &str = "\
-cmux - control a running cmux window
+cmux - control a running Manifold window
 
 Usage: cmux [--socket <pipe>] [--json] [--id-format refs|uuids|both] <command> [options]
        cmux <folder>                 open a folder as a workspace
@@ -55,7 +55,7 @@ Other
   config [path|show|reload] | ping | capabilities | version
 
 Targets: --workspace, --pane and --surface take workspace:2, surface:5, a UUID or an index.
-Inside a cmux terminal they default to that terminal.";
+Inside a Manifold terminal they default to that terminal.";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Ids {

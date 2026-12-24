@@ -1,5 +1,5 @@
 {
-  // cmux settings. Save, then press Ctrl+Shift+, to reload. Delete a line to get its default back.
+  // Manifold settings. Save, then press Ctrl+Shift+, to reload. Delete a line to get its default back.
   "terminal": {
     "shell": "powershell", // powershell, pwsh, cmd, bash, wsl, or ["program", "arg"]
     "fontFamily": "Cascadia Mono, Consolas, monospace",

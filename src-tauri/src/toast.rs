@@ -15,7 +15,7 @@ const APP_ID: PCWSTR = w!("CmuxWin.App");
 
 /// Windows drops notifications from ids it does not know; this gives ours a name.
 pub fn register() {
-    let name = HSTRING::from("cmux");
+    let name = HSTRING::from("Manifold");
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(APP_ID);
         let _ = RegSetKeyValueW(

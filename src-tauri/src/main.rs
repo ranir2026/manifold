@@ -433,7 +433,7 @@ fn main() {
             });
 
             let mut w = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-                .title("cmux")
+                .title("Manifold")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(560.0, 320.0)
                 .decorations(false)
@@ -468,5 +468,5 @@ fn main() {
             _ => {}
         })
         .run(tauri::generate_context!())
-        .expect("cmux could not start");
+        .expect("Manifold could not start");
 }

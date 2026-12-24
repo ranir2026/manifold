@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "cmux",
+  "productName": "Manifold",
   "version": "0.1.0",
   "identifier": "app.cmuxwin.desktop",
   "build": {

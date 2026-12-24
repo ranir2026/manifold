@@ -38,7 +38,7 @@ impl Client {
                 Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < end => {
                     std::thread::sleep(Duration::from_millis(10));
                 }
-                Err(_) => return Err(format!("cmux is not running (no pipe at {path})")),
+                Err(_) => return Err(format!("Manifold is not running (no pipe at {path})")),
             }
         }
     }
@@ -47,8 +47,8 @@ impl Client {
         self.id += 1;
         let mut line = json!({ "id": self.id, "method": method, "params": params }).to_string();
         line.push('\n');
-        self.w.write_all(line.as_bytes()).map_err(|e| format!("cannot reach cmux: {e}"))?;
-        let v = self.read()?.ok_or("cmux closed the connection")?;
+        self.w.write_all(line.as_bytes()).map_err(|e| format!("cannot reach Manifold: {e}"))?;
+        let v = self.read()?.ok_or("Manifold closed the connection")?;
         if v["ok"] == true {
             return Ok(v["result"].clone());
         }
@@ -60,7 +60,7 @@ impl Client {
         match self.r.read_line(&mut s) {
             Ok(0) => Ok(None),
             Ok(_) => serde_json::from_str(&s).map(Some).map_err(|e| format!("bad reply: {e}")),
-            Err(e) => Err(format!("cannot read from cmux: {e}")),
+            Err(e) => Err(format!("cannot read from Manifold: {e}")),
         }
     }
 }

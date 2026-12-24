@@ -1,6 +1,6 @@
 [package]
 name = "cmux-app"
-description = "cmux for Windows"
+description = "Manifold"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

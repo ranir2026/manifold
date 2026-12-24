@@ -1,10 +1,10 @@
-# cmux for Windows
+# Manifold
 
-A Windows version of [cmux](https://github.com/manaflow-ai/cmux), the terminal for running several coding agents at once. cmux itself is macOS-only (Swift, AppKit, libghostty). This is a new implementation in Rust, Tauri 2, xterm.js and WebView2, written from cmux's source and docs. It is an unofficial personal port.
+A Windows terminal for running several coding agents at once, based on [cmux](https://github.com/manaflow-ai/cmux). cmux itself is macOS-only (Swift, AppKit, libghostty). This is a new implementation in Rust, Tauri 2, xterm.js and WebView2, written from cmux's source and docs. It is an unofficial personal port. The command line keeps the name `cmux`, and so do the settings file, data folder and pipe.
 
 ## Run
 
-    app\cmux-app.exe
+    app\Manifold.exe
 
 `cmux.exe` has to sit next to it. Every terminal inside the app gets `cmux` on its PATH.
 

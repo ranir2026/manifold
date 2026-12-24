@@ -125,7 +125,7 @@ function drawSidebar() {
     bell.querySelector(".count")?.remove();
     if (n) bell.append(h("span.count", {}, n > 99 ? "99+" : String(n)));
     bell.setAttribute("aria-label", n ? `Notifications, ${n} unread` : "Notifications");
-    void win.setTitle(n ? `(${n}) cmux` : "cmux").catch(() => {});
+    void win.setTitle(n ? `(${n}) Manifold` : "Manifold").catch(() => {});
   }
 }
 
@@ -820,7 +820,7 @@ async function main() {
     listen("close-requested", () => {
       const n = busy(state.workspaces.flatMap((w) => w.panes).flatMap((p) => p.surfaces));
       const quit = () => void invoke("quit");
-      if (n) confirmBox("Quit cmux?", `${n === 1 ? "A Claude session is" : `${n} Claude sessions are`} still working. ${n === 1 ? "It" : "They"} will stop now and resume when you reopen cmux.`, "Quit", quit);
+      if (n) confirmBox("Quit Manifold?", `${n === 1 ? "A Claude session is" : `${n} Claude sessions are`} still working. ${n === 1 ? "It" : "They"} will stop now and resume when you reopen Manifold.`, "Quit", quit);
       else quit();
     }),
   ]);
@@ -830,4 +830,4 @@ async function main() {
   await document.fonts.ready;
   draw();
 }
-void main().catch((e) => message(`cmux could not start its interface: ${e}`, true));
+void main().catch((e) => message(`Manifold could not start its interface: ${e}`, true));

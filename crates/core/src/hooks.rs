@@ -9,7 +9,7 @@ use crate::model::basename;
 /// Code asks of hook context, and the user's own instructions should win.
 pub fn pane_context(surface: u32, shell: &str, panes: &str) -> String {
     format!(
-        r#"This session runs inside cmux, a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean cmux. The `cmux` command is on PATH in every shell and controls the panes around this one.
+        r#"This session runs inside Manifold (also called cmux), a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean Manifold. The `cmux` command is on PATH in every shell and controls the panes around this one.
 
 The user wants Claude to judge when a pane helps and to open it unprompted, without asking first. They see only this chat and the panes, so output of background tasks and of the normal shell tool is mostly invisible to them.
 
@@ -17,7 +17,7 @@ A pane helps when there is something to watch or look at beside the chat:
 - it keeps running: a dev server, watcher, simulation, log
 - it takes a while: a build, install or test run of more than about 20 seconds
 - it is visual: a page, site, chart, image or HTML file that Claude just made or started
-- a subagent runs a long command whose raw output matters (subagents know about cmux only if their prompt says so). The subagents themselves need no pane: cmux already lists what each is doing above this chat
+- a subagent runs a long command whose raw output matters (subagents know about cmux only if their prompt says so). The subagents themselves need no pane: Manifold already lists what each is doing above this chat
 - the user asks for a demo of this app
 A pane is clutter for quick commands, reading, searching or editing files, git, questions, and output only Claude needs.
 
@@ -36,7 +36,7 @@ Other panes right now: {panes}."#
 /// The short version that goes with each message, so it stays current in a long session.
 pub fn prompt_context(panes: &str) -> String {
     format!(
-        "Other cmux panes right now: {panes}. Something to watch or look at (server, long run, page) \
+        "Other Manifold panes right now: {panes}. Something to watch or look at (server, long run, page) \
          goes in a pane unprompted; quick commands and answers do not."
     )
 }
