@@ -237,6 +237,7 @@ fn finish(app: &AppHandle) {
         return;
     }
     if let Some(w) = app.get_window(MAIN) {
+        save_frame(&w, &core.data_dir);
         let _ = w.hide();
     }
     let app = app.clone();
@@ -245,6 +246,45 @@ fn finish(app: &AppHandle) {
         core.shutdown();
         app.exit(0);
     });
+}
+
+fn save_frame(w: &tauri::Window, dir: &Path) {
+    let (Ok(max), Ok(min), Ok(p), Ok(s)) = (w.is_maximized(), w.is_minimized(), w.outer_position(), w.inner_size()) else {
+        return;
+    };
+    // A minimized window reports a position far off screen.
+    if min {
+        return;
+    }
+    let file = dir.join("window.json");
+    let old: Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let v = if max && old["w"].is_number() {
+        // Keep the size to go back to when it is un-maximized.
+        json!({ "x": old["x"], "y": old["y"], "w": old["w"], "h": old["h"], "max": true })
+    } else {
+        json!({ "x": p.x, "y": p.y, "w": s.width, "h": s.height, "max": max })
+    };
+    let _ = std::fs::write(file, v.to_string());
+}
+
+fn restore_frame(w: &tauri::Window, dir: &Path) {
+    let Some(v) = std::fs::read(dir.join("window.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
+        return;
+    };
+    let n = |k: &str| v[k].as_i64().unwrap_or(0) as i32;
+    let (x, y, wd, ht) = (n("x"), n("y"), n("w"), n("h"));
+    // The monitor it was on may be gone; the title bar has to stay reachable.
+    let reachable = w.available_monitors().unwrap_or_default().iter().any(|m| {
+        let (p, s) = (m.position(), m.size());
+        x + wd / 2 >= p.x && x + wd / 2 < p.x + s.width as i32 && y >= p.y - 8 && y < p.y + s.height as i32 - 60
+    });
+    if reachable && wd >= 300 && ht >= 200 {
+        let _ = w.set_size(tauri::PhysicalSize::new(wd as u32, ht as u32));
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    if v["max"] == true {
+        let _ = w.maximize();
+    }
 }
 
 /// Put cmux.exe and its claude alias where terminals look first.
@@ -276,6 +316,10 @@ fn open_path(core: &Arc<Core>, args: &[String], cwd: &str) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Lets the build script check that Windows is willing to start this file.
+    if args.get(1).is_some_and(|a| a == "--version") {
+        return;
+    }
     // Set together by the tests, so they never touch the real session.
     let test_dir = std::env::var_os("CMUX_DATA_DIR").map(PathBuf::from);
     let isolated = test_dir.is_some();
@@ -369,6 +413,9 @@ fn main() {
                 w = w.additional_browser_args(a);
             }
             w.build()?;
+            if let Some(w) = app.get_window(MAIN) {
+                restore_frame(&w, &data_dir);
+            }
             Ok(())
         })
         .on_window_event(move |w, e| match e {

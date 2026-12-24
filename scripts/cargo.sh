@@ -17,12 +17,15 @@ done
 # A build can succeed and still leave a program Windows refuses to start.
 if [ "$code" = 0 ] && [ "$1" = build ]; then
   dir=debug; case " $* " in *" --release "*) dir=release;; esac
+  code=1
   for round in 1 2 3 4 5 6; do
-    out=$("target/$dir/cmux.exe" version 2>&1) && break
-    echo ">> cmux.exe was blocked; relinking (round $round)"
-    touch crates/cli/src/main.rs; cargo "$@" 2>&1 | tail -1
+    bad=
+    "target/$dir/cmux.exe" version >/dev/null 2>&1 || { bad="cmux.exe"; touch crates/cli/src/main.rs; }
+    "target/$dir/cmux-app.exe" --version >/dev/null 2>&1 || { bad="$bad cmux-app.exe"; touch src-tauri/src/main.rs; }
+    [ -z "$bad" ] && { code=0; echo "Both programs start."; break; }
+    echo ">> blocked: $bad; relinking (round $round)"
+    cargo "$@" 2>&1 | tail -1
   done
-  "target/$dir/cmux.exe" version || code=1
 fi
 rm -f "$log"
 exit "$code"

@@ -35,7 +35,7 @@ Arrange
   trigger-flash
 
 Type
-  send <text>                        \\n and \\t are understood
+  send <text>                        \\n is Enter; Windows paths are left alone
   send --paste <text>                as one paste
   send-key <key>                     enter, ctrl-c, up, shift-tab ...
   clear-history
@@ -189,8 +189,30 @@ pub fn summary(v: &Value, ids: &Ids) -> String {
     parts.join(" ")
 }
 
+/// `\\n`, `\\r` and `\\t` as in cmux, except inside Windows paths, where `C:\\new` must stay a path.
+/// A `\\n` that ends the text always means Enter.
 fn unescape(s: &str) -> String {
+    let (body, tail) = match s.strip_suffix("\\n").or_else(|| s.strip_suffix("\\r")) {
+        // An escaped backslash before the letter is not an escape.
+        Some(b) if b.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 => (b, &s[s.len() - 2..]),
+        _ => (s, ""),
+    };
     let mut out = String::new();
+    for token in body.split_inclusive(char::is_whitespace) {
+        let bare = token.trim_start_matches(['"', '\'', '(', '=', '&']);
+        let b = bare.as_bytes();
+        let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\';
+        if drive || ["\\\\", ".\\", "..\\", "~\\", "$env:", "%"].iter().any(|p| bare.starts_with(p)) {
+            out.push_str(token);
+        } else {
+            unescape_into(token, &mut out);
+        }
+    }
+    unescape_into(tail, &mut out);
+    out
+}
+
+fn unescape_into(s: &str, out: &mut String) {
     let mut it = s.chars();
     while let Some(c) = it.next() {
         if c != '\\' {
@@ -202,7 +224,6 @@ fn unescape(s: &str) -> String {
             Some('r') => out.push('\r'),
             Some('t') => out.push('\t'),
             Some('\\') => out.push('\\'),
-            // Windows paths are full of backslashes; leave the ones that mean nothing.
             Some(o) => {
                 out.push('\\');
                 out.push(o);
@@ -210,7 +231,6 @@ fn unescape(s: &str) -> String {
             None => out.push('\\'),
         }
     }
-    out
 }
 
 fn tree(v: &Value, ids: Ids) -> String {
@@ -820,5 +840,10 @@ mod tests {
         assert_eq!(unescape("ls\\n"), "ls\n");
         assert_eq!(unescape("C:\\Users\\x"), "C:\\Users\\x");
         assert_eq!(unescape("a\\\\nb"), "a\\nb");
+        assert_eq!(unescape("one\\ntwo\\tx\\n"), "one\ntwo\tx\n");
+        // Paths with letters that look like escapes.
+        assert_eq!(unescape("cd C:\\Users\\me\\new\\temp\\n"), "cd C:\\Users\\me\\new\\temp\n");
+        assert_eq!(unescape("cd '.\\new'; ls\\n"), "cd '.\\new'; ls\n");
+        assert_eq!(unescape("\\n"), "\n");
     }
 }

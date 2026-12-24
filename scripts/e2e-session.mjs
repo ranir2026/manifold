@@ -48,8 +48,11 @@ await suite("session", { profile: process.argv[2] ?? "debug", config: { terminal
     await a.cmux(["send", "'remember' + 'me'\\n"]);
     await a.until("text", async () => (await a.cmux(["read-screen"])).includes("rememberme"));
     const before = (await a.rpc("system.tree")).windows[0].workspaces.map((w) => [w.title, w.panes.map((p) => p.surfaces.map((s) => s.current_directory))]);
+    const size = () => a.js(`[screenX, screenY, innerWidth, innerHeight].join()`);
+    const frame = await size();
     await a.quit();
     await a.start();
+    assert((await size()) === frame, `window moved from ${frame} to ${await size()}`);
     const after = (await a.rpc("system.tree")).windows[0].workspaces.map((w) => [w.title, w.panes.map((p) => p.surfaces.map((s) => s.current_directory))]);
     assert(JSON.stringify(before) === JSON.stringify(after), `${JSON.stringify(before)}\n${JSON.stringify(after)}`);
     const text = await a.cmux(["read-screen", "--scrollback"]);

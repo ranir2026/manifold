@@ -179,7 +179,8 @@ fn claude_hooks_drive_state() {
     // Let the shell print its prompt first, since a prompt means no agent.
     t.wait_text(json!({ "surface_id": s["surface_id"] }), ">");
     std::thread::sleep(Duration::from_millis(300));
-    hook("session-start", json!({}));
+    hook("session-start", json!({ "cwd": "C:\\Windows" }));
+    assert_eq!(t.call("surface.list", json!({}))["surfaces"][1]["current_directory"], "C:\\Windows");
     hook("prompt-submit", json!({}));
     assert_eq!(state(), "running");
     hook("notification", json!({ "notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash" }));

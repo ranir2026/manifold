@@ -917,6 +917,13 @@ impl Core {
                     s.agent = None;
                 }
             } else {
+                // `cd x; claude` never shows a prompt in x, so the shell could not tell us.
+                if let Some(c) = body["cwd"].as_str().filter(|_| event == "session-start") {
+                    if s.cwd != c && std::path::Path::new(c).is_dir() {
+                        s.cwd = c.into();
+                        s.git = None;
+                    }
+                }
                 let a = s.agent.get_or_insert_with(Agent::default);
                 was = a.lifecycle.clone();
                 a.kind = kind;

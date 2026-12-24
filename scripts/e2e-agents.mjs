@@ -15,7 +15,8 @@ await suite("agents", { profile: process.argv[2] ?? "debug", config: { terminal:
     await a.until("prompt", async () => (await a.cmux(["read-screen"])).includes("PS "));
     await a.cmux(["send", `cd '${dir}'; claude\\n`]);
     await a.until("a screen", async () => /trust|Claude Code/i.test((await a.cmux(["read-screen"])).split("claude").slice(1).join("claude")), 20000);
-    await sleep(1500);
+    await a.until("the right folder", async () => (await a.cmux(["read-screen"])).includes("Trust this folder?") && !(await a.cmux(["read-screen"])).includes("Illegal characters"));
+    await sleep(500);
     await a.shot(join(shots, "claude-screen.png"));
     await a.cmux(["send-key", "escape"]);
     await sleep(500);

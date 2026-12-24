@@ -1,0 +1,75 @@
+# cmux for Windows
+
+A Windows version of [cmux](https://github.com/manaflow-ai/cmux), the terminal for running several coding agents at once. cmux itself is macOS-only (Swift, AppKit, libghostty). This is a new implementation in Rust, Tauri 2, xterm.js and WebView2, written from cmux's source and docs. It is an unofficial personal port.
+
+## Run
+
+    app\cmux-app.exe
+
+`cmux.exe` has to sit next to it. Every terminal inside the app gets `cmux` on its PATH.
+
+## What works
+
+- **Workspaces** in a sidebar with the git branch, changed-files mark, pull request (through `gh`), folder, listening ports, latest notification, status lines and progress. Drag to reorder; right-click for color, pin and rename.
+- **Panes and tabs.** Split, resize, zoom, drag tabs between panes, onto edges or onto a workspace.
+- **Agent notifications.** Blue ring on the pane, dot on the tab, badge in the sidebar, a notification list and a Windows toast. Sources: Claude Code hooks, `cmux notify`, and OSC 9, 99 and 777.
+- **Claude Code** needs no setup. Inside the app `claude` runs through a small shim that adds hooks for that launch only (`--settings`). `~/.claude/settings.json` is never edited.
+- **Browser panes** that scripts can drive: `cmux browser open|snapshot|click|fill|wait|screenshot ...`
+- **CLI and named pipe** with cmux's own method names (`workspace.create`, `surface.split`, ...). `cmux help`.
+- **Restore.** Layout, folders, scrollback, browser pages and Claude sessions (`claude --resume`) come back after a restart.
+
+## Shortcuts
+
+Cmd became Ctrl+Shift, so plain Ctrl+letter still goes to the shell.
+
+| | |
+|---|---|
+| Ctrl+Shift+N / T | New workspace / tab |
+| Ctrl+Shift+D / E | Split right / down |
+| Ctrl+Alt+arrows | Move between panes |
+| Alt+Shift+arrows | Resize pane |
+| Ctrl+1–9, Alt+1–9 | Go to workspace, tab |
+| Ctrl+Shift+U / I | Jump to latest unread / notification list |
+| Ctrl+Shift+L | Browser split |
+| Ctrl+Shift+P | Command palette (lists everything else) |
+| Ctrl+Shift+W, Ctrl+Alt+W | Close tab, workspace |
+| Ctrl+, | Settings file |
+
+Ctrl+click opens links. Shift+Enter makes a new line in Claude. Right-click **+** to pick a shell.
+
+## Settings
+
+`%USERPROFILE%\.config\cmux\cmux.json`, with comments allowed. Font, colors and cursor are also read from `~/.config/ghostty/config`. Sounds are off by default.
+
+## Differences from cmux
+
+Not included: Claude Teams, Codex and other agents' hooks, SSH workspaces, cloud machines, the feed, workspace groups, multiple windows, `cmux.json` layouts and notification hooks, browser cookie import, network mocking, themes command, auto-update.
+
+- Links that ask for a new window open as a tab, so sign-in popups that talk back to their opener may not finish.
+- While a menu or the palette is open, browser panes are hidden. Web views always draw on top.
+- Any program running as you can use the pipe. `"automation": { "socketControlMode": "off" }` turns it off.
+
+## Build and test
+
+    npm install
+    npm run build
+    bash scripts/cargo.sh build --workspace --release
+    bash scripts/package.sh
+
+| | |
+|---|---|
+| `bash scripts/cargo.sh test --workspace` | Unit tests, and real shells without a window |
+| `npm test` | Interface logic |
+| `node scripts/e2e-{ui,browser,session,agents}.mjs [release]` | The real app in a throwaway profile |
+| `node scripts/e2e-claude.mjs [release]` | One real, short Claude turn |
+
+Smart App Control sometimes blocks a freshly built program (os error 4551). `scripts/cargo.sh` rebuilds that piece and tries again; it does not touch the security setting.
+
+## Layout
+
+    crates/core   state, split tree, ConPTY, screen, API, pipe, session
+    crates/cli    cmux.exe and the claude shim
+    src-tauri     window, browser panes, toasts
+    src           interface
+
+GPL-3.0-or-later, like cmux. The icon is cmux's.
