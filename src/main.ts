@@ -37,7 +37,8 @@ const toggleBtn = h("button.icon", { onclick: () => run("toggleSidebar") }, icon
 const side = h("aside.side", {}, h("div.tools", { "data-tauri-drag-region": "" }, toggleBtn, bell, newBtn), list, h("div.grip", { onpointerdown: dragSidebar }));
 const title = h("div.title", { "data-tauri-drag-region": "" });
 const showBtn = h("button.icon.show", { onclick: () => run("toggleSidebar") }, icon("sidebar", 15));
-const top = h("header.top", { "data-tauri-drag-region": "" }, showBtn, title,
+const dock = h("div.dock", { role: "group", "aria-label": "Minimized panes" });
+const top = h("header.top", { "data-tauri-drag-region": "" }, showBtn, title, dock,
   h("div.caption", {},
     h("button", { "aria-label": "Minimize", onclick: () => win.minimize() }, icon("min")),
     h("button", { "aria-label": "Maximize", onclick: () => win.toggleMaximize() }, icon("max")),
@@ -284,7 +285,8 @@ function makePane(p: Pane): PaneEl {
       h("button.icon", { "aria-label": "New terminal tab", title: tip("New terminal tab", "newSurface"), onclick: act("surface.create"), oncontextmenu: (ev: MouseEvent) => { ev.preventDefault(); shellMenu(ev.clientX, ev.clientY, id); } }, icon("terminal")),
       h("button.icon", { "aria-label": "New browser tab", title: "New browser tab", onclick: act("surface.create", { type: "browser" }) }, icon("globe")),
       h("button.icon", { "aria-label": "Split right", title: tip("Split right", "splitRight"), onclick: act("surface.split", { direction: "right" }) }, icon("right")),
-      h("button.icon", { "aria-label": "Split down", title: tip("Split down", "splitDown"), onclick: act("surface.split", { direction: "down" }) }, icon("down")))),
+      h("button.icon", { "aria-label": "Split down", title: tip("Split down", "splitDown"), onclick: act("surface.split", { direction: "down" }) }, icon("down")),
+      h("button.icon.tuck", { "aria-label": "Minimize pane", title: tip("Minimize pane", "minimizePane"), onclick: () => quiet("pane.minimize", { pane_id: id }) }, icon("min")))),
     h("div.ring", { onanimationend: (ev: Event) => (ev.target as HTMLElement).classList.remove("flash") })) as unknown as PaneEl;
   e.tabs = tabs;
   e.map = new Map();
@@ -380,7 +382,7 @@ function drawPanes() {
     const r = rects.get(p.id)!;
     e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
     const sel = p.surfaces.find((s) => s.id === p.selected);
-    e.classList.toggle("focused", p.id === w!.focused_pane && w!.panes.length > 1 && !w!.zoomed);
+    e.classList.toggle("focused", p.id === w!.focused_pane && rects.size > 1);
     e.classList.toggle("unread", !!sel?.unread);
     keyed(e.tabs, e.map, p.surfaces, (s) => s.id, makeTab, (t, s) => {
       const view = [s.title, s.id === p.selected, s.unread, s.kind, s.agent?.lifecycle, s.loading];
@@ -408,7 +410,7 @@ function drawPanes() {
     let v = views.get(s.id);
     if (!v) { v = s.kind === "browser" ? makeBrowser(s) : h("div.view"); views.set(s.id, v); stage.append(v); }
     v.style.cssText = `left:${r.x}px;top:${r.y + TABS_H}px;width:${r.w}px;height:${r.h - TABS_H}px`;
-    v.classList.toggle("dim", !!w && w.panes.length > 1 && !w.zoomed && focused()?.id !== s.id);
+    v.classList.toggle("dim", !!w && rects.size > 1 && focused()?.id !== s.id);
     if (s.kind === "browser") { updateBrowser(v, s); continue; }
     let t = terms.get(s.id);
     if (!t) {
@@ -598,6 +600,7 @@ function run(a: Action) {
     }
     case "equalizeSplits": return quiet("workspace.equalize_splits");
     case "zoomPane": return quiet("pane.zoom");
+    case "minimizePane": return void api("pane.minimize").catch(() => message("This is the only pane"));
     case "flash": if (s) flash(s.id); return;
     case "openBrowser": return quiet("browser.open_split", { focus: true });
     case "notifications": return toggleNotes();
@@ -714,11 +717,24 @@ function flash(id: string) {
 
 // ---------- drawing ----------
 
+/** Minimized panes, one button each. Clicking one brings it back and focuses it. */
+function drawDock(w: Workspace | undefined) {
+  const small = w?.panes.filter((p) => p.minimized) ?? [];
+  const view = small.map((p) => { const s = p.surfaces.find((x) => x.id === p.selected)!; return { id: p.id, title: s.title, kind: s.kind, unread: p.surfaces.some((x) => x.unread), more: p.surfaces.length - 1 }; });
+  if (!changed(dock, view)) return;
+  fill(dock, ...view.map((v) => h("button.chip", {
+    title: `Bring back ${v.title}`,
+    onclick: () => quiet("pane.focus", { pane_id: v.id }),
+    onauxclick: (e: MouseEvent) => { if (e.button === 1) state.workspaces.flatMap((x) => x.panes).find((p) => p.id === v.id)?.surfaces.forEach(closeSurface); },
+  }, icon(v.kind === "browser" ? "globe" : "terminal", 12), h("span.name", {}, v.more ? `${v.title} +${v.more}` : v.title), v.unread ? h("span.dot") : null)));
+}
+
 function draw() {
   document.body.classList.toggle("noside", !sidebarOn);
   side.style.width = `${sidebarW}px`;
   const w = current();
   title.textContent = w?.title ?? "";
+  drawDock(w);
   drawSidebar();
   drawPanes();
   syncFocus();

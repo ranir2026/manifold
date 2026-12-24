@@ -165,15 +165,20 @@ pub fn hook(pipe: &str, event: &str) {
         json!({ "agent": "claude", "event": event, "surface_id": surface, "payload": slim(payload) }),
     );
     let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
-    if let Some(out) = reply.ok().and_then(|r| session_context(event, &r)).filter(|_| !quiet) {
+    if let Some(out) = reply.ok().and_then(|r| hook_context(event, &r)).filter(|_| !quiet) {
         println!("{out}");
     }
 }
 
-/// What Claude Code reads from a SessionStart hook's output.
-fn session_context(event: &str, reply: &Value) -> Option<Value> {
-    let text = reply["context"].as_str().filter(|_| event == "session-start")?;
-    Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
+/// What Claude Code reads from the output of the hooks that may add context.
+fn hook_context(event: &str, reply: &Value) -> Option<Value> {
+    let name = match event {
+        "session-start" => "SessionStart",
+        "prompt-submit" => "UserPromptSubmit",
+        _ => return None,
+    };
+    let text = reply["context"].as_str()?;
+    Some(json!({ "hookSpecificOutput": { "hookEventName": name, "additionalContext": text } }))
 }
 
 /// `claude -p` is a script's one-off question; it should not rearrange the window.
@@ -215,11 +220,12 @@ mod tests {
     #[test]
     fn tells_interactive_sessions_about_panes() {
         let r = json!({ "ok": true, "context": "panes" });
-        let out = session_context("session-start", &r).unwrap();
+        let out = hook_context("session-start", &r).unwrap();
         assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SessionStart");
         assert_eq!(out["hookSpecificOutput"]["additionalContext"], "panes");
-        assert!(session_context("stop", &r).is_none());
-        assert!(session_context("session-start", &json!({ "ok": true })).is_none());
+        assert_eq!(hook_context("prompt-submit", &r).unwrap()["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+        assert!(hook_context("stop", &r).is_none());
+        assert!(hook_context("session-start", &json!({ "ok": true })).is_none());
         assert!(is_print(&args(&["--model", "haiku", "-p", "hi"])));
         assert!(!is_print(&args(&["--model", "haiku", "--", "-p"])));
     }

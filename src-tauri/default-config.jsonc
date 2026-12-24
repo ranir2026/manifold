@@ -12,7 +12,9 @@
     // "theme": { "background": "#1e1e1e", "foreground": "#d4d4d4" }
   },
   "panes": {
-    "autoResize": true // even out panes whenever one opens or closes
+    "autoResize": true, // even out panes whenever one opens or closes
+    "minimizeEmptyAfter": 30, // seconds before an unused shell or blank page is minimized; 0 never
+    "minimizeFinishedAfter": 180 // the same for a terminal whose command has finished
   },
   "notifications": {
     "desktop": true,

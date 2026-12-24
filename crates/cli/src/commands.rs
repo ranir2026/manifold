@@ -27,6 +27,7 @@ Arrange
   new-pane [--type terminal|browser] [--direction d] [--url u]
   new-surface [--type terminal|browser] [--pane p] [--url u] [--command c]
   focus-pane [--pane p | --direction d] | last-pane | zoom-pane | equalize-splits
+  minimize-pane [--pane p] | restore-pane --pane p
   resize-pane --pane p (-L|-R|-U|-D) [--amount percent]
   swap-pane --pane a --target-pane b
   focus-surface | close-surface | rename-tab <title> | respawn-surface
@@ -248,7 +249,8 @@ fn tree(v: &Value, ids: Ids) -> String {
             for (j, p) in panes.iter().enumerate() {
                 let (b, pad2) = branch(j + 1 == panes.len());
                 let foc = if p["focused"] == true { " [focused]" } else { "" };
-                lines.push(format!("{pad}{b}pane {}{foc}", item(p, ids)));
+                let min = if p["minimized"] == true { " [minimized]" } else { "" };
+                lines.push(format!("{pad}{b}pane {}{foc}{min}", item(p, ids)));
                 let ss = list(p, "surfaces");
                 for (k, x) in ss.iter().enumerate() {
                     let (b, _) = branch(k + 1 == ss.len());
@@ -570,6 +572,11 @@ pub fn run(argv: Vec<String>) -> Res<()> {
         }
         "last-pane" => ("pane.last", a.ws_target()?),
         "zoom-pane" => ("pane.zoom", pane_target(&mut a)?),
+        "minimize-pane" | "restore-pane" => {
+            let mut p = pane_target(&mut a)?;
+            p["minimized"] = json!(cmd == "minimize-pane");
+            ("pane.minimize", p)
+        }
         "resize-pane" => {
             let mut p = pane_target(&mut a)?;
             for (f, d) in [("-L", "left"), ("-R", "right"), ("-U", "up"), ("-D", "down")] {

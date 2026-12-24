@@ -11,10 +11,10 @@ A Windows version of [cmux](https://github.com/manaflow-ai/cmux), the terminal f
 ## What works
 
 - **Workspaces** in a sidebar with the git branch, changed-files mark, pull request (through `gh`), folder, listening ports, latest notification, status lines and progress. Drag to reorder; right-click for color, pin and rename.
-- **Panes and tabs.** Split, resize, zoom, drag tabs between panes, onto edges or onto a workspace. Panes even out whenever one opens or closes (`panes.autoResize`); sizes you set by hand last until then.
+- **Panes and tabs.** Split, resize, zoom, drag tabs between panes, onto edges or onto a workspace. Panes even out whenever one opens or closes (`panes.autoResize`); sizes you set by hand last until then. Shells nobody used and commands that finished minimize to buttons in the title bar after a while (`panes.minimizeEmptyAfter`, `minimizeFinishedAfter`); nothing is closed, and a pane comes back when you click it or something runs in it.
 - **Agent notifications.** Blue ring on the pane, dot on the tab, badge in the sidebar, a notification list and a Windows toast. Sources: Claude Code hooks, `cmux notify`, and OSC 9, 99 and 777.
 - **Claude Code** needs no setup. Inside the app `claude` runs through a small shim that adds hooks for that launch only (`--settings`). `~/.claude/settings.json` is never edited.
-- **Claude can open panes.** Interactive sessions are told about `cmux` and when a pane helps: dev servers, logs, pages (`automation.claudeOpensPanes`). Claude's normal permission prompts still apply.
+- **Claude can open panes.** Interactive sessions are told when a pane helps (servers, long runs, pages) and when it is clutter, and each message carries the list of open panes (`automation.claudeOpensPanes`). Claude's normal permission prompts still apply.
 - **Easier reading.** Roomier line spacing and margins, a floor on contrast for faint text, and lines of at most 100 characters while Claude runs (`terminal.lineHeight`, `minimumContrast`, `agentMaxColumns`).
 - **Browser panes** that scripts can drive: `cmux browser open|snapshot|click|fill|wait|screenshot ...`
 - **CLI and named pipe** with cmux's own method names (`workspace.create`, `surface.split`, ...). `cmux help`.
@@ -32,6 +32,7 @@ Cmd became Ctrl+Shift, so plain Ctrl+letter still goes to the shell.
 | Alt+Shift+arrows, Ctrl+Shift+= | Resize pane, even out all |
 | Ctrl+1–9, Alt+1–9 | Go to workspace, tab |
 | Ctrl+Shift+U / I | Jump to latest unread / notification list |
+| Ctrl+Shift+M | Minimize pane |
 | Ctrl+Shift+L | Browser split |
 | Ctrl+Shift+P | Command palette (lists everything else) |
 | Ctrl+Shift+W, Ctrl+Alt+W | Close tab, workspace |
@@ -62,7 +63,7 @@ Not included: Claude Teams, Codex and other agents' hooks, SSH workspaces, cloud
 |---|---|
 | `bash scripts/cargo.sh test --workspace` | Unit tests, and real shells without a window |
 | `npm test` | Interface logic |
-| `node scripts/e2e-{ui,browser,session,agents}.mjs [release]` | The real app in a throwaway profile |
+| `node scripts/e2e-{ui,browser,session,agents,tidy}.mjs [release]` | The real app in a throwaway profile |
 | `node scripts/e2e-claude.mjs [release]` | One real, short Claude turn |
 
 Smart App Control sometimes blocks a freshly built program (os error 4551). `scripts/cargo.sh` rebuilds that piece and tries again; it does not touch the security setting.

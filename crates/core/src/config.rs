@@ -44,6 +44,10 @@ pub struct TerminalConfig {
 pub struct PanesConfig {
     /// Even out a workspace's panes whenever one opens or closes.
     pub auto_resize: bool,
+    /// Seconds before an unused shell or blank browser pane is minimized. 0 never does.
+    pub minimize_empty_after: u32,
+    /// The same for a terminal whose command has finished.
+    pub minimize_finished_after: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -134,7 +138,7 @@ impl Default for TerminalConfig {
 }
 impl Default for PanesConfig {
     fn default() -> Self {
-        PanesConfig { auto_resize: true }
+        PanesConfig { auto_resize: true, minimize_empty_after: 30, minimize_finished_after: 180 }
     }
 }
 impl Default for NotificationConfig {

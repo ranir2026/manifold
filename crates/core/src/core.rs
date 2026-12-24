@@ -15,7 +15,7 @@ use crate::layout::{Dir, Node};
 use crate::meta;
 use crate::model::*;
 use crate::shell;
-use crate::term::{Spawn, TermEvent, Terminal};
+use crate::term::{Activity, Spawn, TermEvent, Terminal};
 
 #[derive(Clone, Debug)]
 pub struct RpcError {
@@ -118,7 +118,12 @@ impl Core {
     pub fn host(&self) -> Option<&Arc<dyn Host>> {
         self.host.get()
     }
+    /// Call with no lock held.
     pub fn changed(&self) {
+        for w in self.state.lock().workspaces.iter_mut().filter(|w| w.uneven) {
+            self.even_out(w);
+            w.uneven = false;
+        }
         if let Some(h) = self.host() {
             h.changed();
         }
@@ -351,7 +356,7 @@ impl Core {
             let mut st = self.state.lock();
             let inherit = st.ws(&st.selected).map(|w| w.cwd()).unwrap_or_default();
             let s = self.build_surface(&n, &inherit);
-            let pane = Pane { id: new_id(), num: 0, selected: s.id.clone(), surfaces: vec![s.clone()] };
+            let pane = Pane::new(s.clone());
             let mut w = Workspace {
                 id: new_id(),
                 num: 0,
@@ -365,6 +370,7 @@ impl Core {
                 panes: vec![pane],
                 previous_pane: None,
                 zoomed: false,
+                uneven: false,
                 status: vec![],
                 progress: None,
                 log: vec![],
@@ -413,12 +419,12 @@ impl Core {
     /// After a pane opened or closed. Dragging a divider or `resize-pane` stays as set until then.
     fn even_out(&self, w: &mut Workspace) {
         if self.config.read().panes.auto_resize {
-            w.layout.equalize();
+            w.equalize();
         }
     }
 
     fn insert_split(&self, st: &mut State, at: At, dir: Dir, s: Surface, focus: bool) {
-        let mut pane = Pane { id: new_id(), num: 0, selected: s.id.clone(), surfaces: vec![s] };
+        let mut pane = Pane::new(s);
         let keep = pane.surfaces[0].num;
         st.number_pane(&mut pane);
         if keep != 0 {
@@ -480,12 +486,17 @@ impl Core {
         match w.layout.clone().without(&pane) {
             Some(l) => {
                 w.layout = l;
-                self.even_out(w);
                 w.zoomed = false;
                 if w.focused_pane == pane {
-                    let back = w.previous_pane.take().filter(|p| w.pane(p).is_some());
-                    w.focused_pane = back.unwrap_or_else(|| w.layout.panes()[0].clone());
+                    let back = w.previous_pane.take();
+                    let seen = |p: &String| w.pane(p).is_some_and(|p| !p.minimized);
+                    let back = back.filter(seen);
+                    let next = back.or_else(|| w.layout.panes().into_iter().find(seen));
+                    let next = next.unwrap_or_else(|| w.layout.panes()[0].clone());
+                    w.focus_pane(&next);
+                    w.previous_pane = None;
                 }
+                self.even_out(w);
             }
             None => self.drop_workspace(st, at.ws),
         }
@@ -702,6 +713,112 @@ impl Core {
         self.publish("notification.created", serde_json::to_value(&n).unwrap_or_default());
         self.changed();
         Some(n.id)
+    }
+
+    // ---- tidying ----
+
+    /// Minimize panes nobody uses, and bring back the ones that came to life. `secs` is the time
+    /// since the last call. Time only counts while the user can see the pane sitting there.
+    pub fn tidy(&self, secs: f64) {
+        let cfg = self.config.read().panes.clone();
+        let limit = |n: u32| (n > 0).then_some(n as f64);
+        let (empty, finished) = (limit(cfg.minimize_empty_after), limit(cfg.minimize_finished_after));
+        let act: HashMap<String, Activity> =
+            self.terms.lock().iter().map(|(k, t)| (k.clone(), t.activity())).collect();
+        let mut dirty = false;
+        {
+            let mut st = self.state.lock();
+            let unread: Vec<String> = st.notifications.iter().filter(|n| !n.is_read)
+                .filter_map(|n| n.surface_id.clone()).collect();
+            let (looking, selected) = (st.app_focused, st.selected.clone());
+            for w in &mut st.workspaces {
+                let counts = looking && w.id == selected && !w.zoomed;
+                let focus = w.focused_pane.clone();
+                let mut hide = vec![];
+                for p in &mut w.panes {
+                    let busy = p.surfaces.iter().any(|s| {
+                        s.agent.is_some() || act.get(&s.id) == Some(&Activity::Busy)
+                    });
+                    if busy {
+                        p.keep = false;
+                        if p.minimized && p.auto_minimized {
+                            p.restore();
+                            w.uneven = true;
+                            dirty = true;
+                        }
+                    }
+                    // The pane waits as long as its slowest tab; None means one is in use.
+                    let wait = p.surfaces.iter().try_fold(0f64, |max, s| {
+                        let quiet = s.exited.is_none() && s.ports.is_empty()
+                            && s.agent.is_none() && !unread.contains(&s.id);
+                        let n = match (s.kind, act.get(&s.id)) {
+                            _ if !quiet => None,
+                            (Kind::Browser, _) if matches!(s.url.as_str(), "" | "about:blank") => empty,
+                            (Kind::Terminal, Some(Activity::Unused)) => empty,
+                            (Kind::Terminal, Some(Activity::Finished)) => finished,
+                            _ => None,
+                        };
+                        n.map(|n| max.max(n))
+                    });
+                    match wait.filter(|_| !p.minimized && !p.keep && p.id != focus) {
+                        None => p.idle = 0.0,
+                        Some(n) if counts => {
+                            p.idle += secs;
+                            if p.idle >= n {
+                                hide.push(p.id.clone());
+                            }
+                        }
+                        Some(_) => {}
+                    }
+                }
+                for id in hide {
+                    dirty |= w.minimize_pane(&id, true);
+                }
+            }
+        }
+        if dirty {
+            self.changed();
+        }
+    }
+
+    pub fn watch_idle_panes(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(1));
+            match weak.upgrade() {
+                Some(c) if !c.closing.load(Ordering::SeqCst) => c.tidy(1.0),
+                _ => return,
+            }
+        });
+    }
+
+    /// One line on the panes around `surface`, for the Claude session in it. Leaves out titles:
+    /// programs and web pages choose those, and this text lands in Claude's context.
+    pub fn describe_panes(&self, surface: &str) -> String {
+        let act: HashMap<String, Activity> =
+            self.terms.lock().iter().map(|(k, t)| (k.clone(), t.activity())).collect();
+        let st = self.state.lock();
+        let Some(at) = st.find_surface(surface) else { return String::new() };
+        let mut out = vec![];
+        for p in &st.workspaces[at.ws].panes {
+            for s in p.surfaces.iter().filter(|s| s.id != surface) {
+                let what = match (s.kind, act.get(&s.id)) {
+                    (Kind::Browser, _) => {
+                        // Scheme and host only.
+                        let site: String = s.url.split('/').take(3).collect::<Vec<_>>().join("/");
+                        let site: String = site.chars().filter(|c| !c.is_whitespace()).take(80).collect();
+                        format!("browser on {}", if site.is_empty() { "a blank page" } else { &site })
+                    }
+                    _ if s.agent.is_some() => "another Claude session".into(),
+                    (_, Some(Activity::Unused)) => "empty shell, free to use".into(),
+                    (_, Some(Activity::Finished)) => "shell, its command has finished".into(),
+                    _ => "shell, in use".into(),
+                };
+                let min = if p.minimized { ", minimized" } else { "" };
+                out.push(format!("surface:{} ({what}{min})", s.num));
+            }
+        }
+        if out.is_empty() { "none".into() } else { out.join(", ") }
     }
 
     // ---- outside facts ----

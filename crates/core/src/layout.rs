@@ -156,6 +156,15 @@ impl Node {
         }
     }
 
+    /// Take the sizes of `from`, a copy of this tree with some panes left out.
+    pub fn adopt_ratios(&mut self, from: &Node) {
+        if let Node::Split { id, ratio, a, b, .. } = from {
+            self.set_ratio(id, *ratio);
+            self.adopt_ratios(a);
+            self.adopt_ratios(b);
+        }
+    }
+
     /// Move the edge of `pane` that faces `dir` by `amount` (a share of the workspace).
     pub fn resize(&mut self, pane: &str, dir: Dir, amount: f64) -> bool {
         self.resize_in(pane, dir, amount, 1.0, 1.0)

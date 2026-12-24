@@ -140,6 +140,43 @@ pub struct Pane {
     pub num: u32,
     pub surfaces: Vec<Surface>,
     pub selected: String,
+    /// Out of the layout, shown as a button in the title bar. Its programs keep running.
+    #[serde(default)]
+    pub minimized: bool,
+    /// Minimized by the app, so it comes back by itself when it is used again.
+    #[serde(default)]
+    pub auto_minimized: bool,
+    /// The user brought it back; leave it alone until something runs in it.
+    #[serde(skip)]
+    pub keep: bool,
+    /// Seconds in view with nothing happening in it.
+    #[serde(skip)]
+    pub idle: f64,
+}
+
+impl Pane {
+    pub fn new(s: Surface) -> Pane {
+        Pane {
+            id: new_id(),
+            num: 0,
+            selected: s.id.clone(),
+            surfaces: vec![s],
+            minimized: false,
+            auto_minimized: false,
+            keep: false,
+            idle: 0.0,
+        }
+    }
+    pub fn minimize(&mut self, auto: bool) {
+        self.minimized = true;
+        self.auto_minimized = auto;
+        self.idle = 0.0;
+    }
+    pub fn restore(&mut self) {
+        self.minimized = false;
+        self.auto_minimized = false;
+        self.idle = 0.0;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -188,6 +225,9 @@ pub struct Workspace {
     pub previous_pane: Option<String>,
     #[serde(default)]
     pub zoomed: bool,
+    /// A pane came back or went away, so sizes need evening out.
+    #[serde(skip)]
+    pub uneven: bool,
     #[serde(default)]
     pub status: Vec<Status>,
     #[serde(default, skip_deserializing)]
@@ -210,11 +250,45 @@ impl Workspace {
         let p = self.pane(&self.focused_pane)?;
         p.surfaces.iter().find(|s| s.id == p.selected)
     }
+    /// The layout as drawn, without minimized panes. The focused pane is always in it.
+    pub fn visible_layout(&self) -> Node {
+        let hidden = self.panes.iter().filter(|p| p.minimized && p.id != self.focused_pane);
+        hidden.fold(self.layout.clone(), |l, p| l.clone().without(&p.id).unwrap_or(l))
+    }
+    pub fn equalize(&mut self) {
+        let mut seen = self.visible_layout();
+        seen.equalize();
+        self.layout.adopt_ratios(&seen);
+        self.uneven = false;
+    }
+    /// Focus never rests on something out of sight.
+    fn show_focused(&mut self) {
+        let id = self.focused_pane.clone();
+        if let Some(p) = self.pane_mut(&id).filter(|p| p.minimized) {
+            p.restore();
+            p.keep = true;
+            self.uneven = true;
+        }
+    }
+    pub fn minimize_pane(&mut self, id: &str, auto: bool) -> bool {
+        let seen = self.visible_layout().panes();
+        let Some(next) = seen.iter().find(|p| *p != id).cloned() else { return false };
+        if self.focused_pane == id {
+            let back = self.previous_pane.take().filter(|p| p != id && seen.contains(p));
+            self.focused_pane = back.unwrap_or(next);
+        }
+        let Some(p) = self.pane_mut(id) else { return false };
+        p.minimize(auto);
+        self.zoomed = false;
+        self.uneven = true;
+        true
+    }
     pub fn focus_pane(&mut self, id: &str) {
         if self.focused_pane != id && self.pane(id).is_some() {
             self.previous_pane = Some(std::mem::replace(&mut self.focused_pane, id.into()));
             self.zoomed = false;
         }
+        self.show_focused();
     }
     pub fn title(&self) -> String {
         if let Some(t) = self.custom_title.as_ref().filter(|t| !t.is_empty()) {
@@ -381,7 +455,7 @@ impl State {
         let p = &w.panes[i];
         json!({
             "id": p.id, "ref": format!("pane:{}", p.num), "index": i,
-            "focused": p.id == w.focused_pane,
+            "focused": p.id == w.focused_pane, "minimized": p.minimized,
             "surface_count": p.surfaces.len(),
             "selected_surface_id": p.selected,
             "selected_surface_ref": p.surfaces.iter().find(|s| s.id == p.selected)
@@ -421,13 +495,13 @@ impl State {
             "selected": self.selected,
             "workspaces": self.workspaces.iter().enumerate().map(|(i, w)| {
                 let mut v = self.ws_json(i);
-                v["layout"] = json!(w.layout);
+                v["layout"] = json!(w.visible_layout());
                 v["focused_pane"] = json!(w.focused_pane);
                 v["zoomed"] = json!(w.zoomed);
                 v["status"] = json!(w.status);
                 v["log"] = json!(w.log.last());
                 v["panes"] = w.panes.iter().map(|p| json!({
-                    "id": p.id, "selected": p.selected,
+                    "id": p.id, "selected": p.selected, "minimized": p.minimized,
                     "surfaces": p.surfaces.iter().map(|s| json!({
                         "id": s.id, "num": s.num, "kind": s.kind, "title": s.display_title(),
                         "cwd": s.cwd, "url": s.url, "agent": s.agent, "git": s.git,

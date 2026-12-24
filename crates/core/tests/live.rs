@@ -165,6 +165,67 @@ fn panes_even_out_when_one_opens_or_closes() {
 }
 
 #[test]
+fn unused_panes_minimize_and_come_back() {
+    let t = T::new("cmd");
+    let a = t.call("surface.current", json!({}));
+    let split = |cmd: Value| t.call("surface.split", json!({ "direction": "right", "command": cmd }));
+    let (empty, done, busy) = (split(Value::Null), split(json!("echo done%OS%")), split(json!("ping -t localhost")));
+    let page = t.call("surface.split", json!({ "direction": "right", "type": "browser", "url": "http://localhost:1/" }));
+    let at = |s: &Value| json!({ "surface_id": s["surface_id"] });
+    t.wait_text(at(&empty), ">");
+    t.wait("the command to finish", || t.screen(at(&done)).split("doneWindows_NT").nth(1).is_some_and(|x| x.contains('>')));
+    t.wait_text(at(&busy), "Reply");
+    // Oldest first, whatever the layout.
+    let hidden = || -> Vec<Value> {
+        t.core.state.lock().workspaces[0].panes.iter()
+            .filter(|p| p.minimized).map(|p| json!(p.id)).collect()
+    };
+    let shown = || t.core.state.lock().workspaces[0].visible_layout().rects();
+
+    // Nobody is looking, so no time passes.
+    t.core.tidy(1000.0);
+    assert!(hidden().is_empty());
+    t.core.state.lock().app_focused = true;
+    t.core.tidy(29.0);
+    assert!(hidden().is_empty());
+    t.core.tidy(2.0);
+    assert_eq!(hidden(), [empty["pane_id"].clone()]);
+    // The rest share the space evenly.
+    assert!(shown().iter().all(|(_, r)| (r.w - 0.25).abs() < 1e-9), "{:?}", shown());
+    t.core.tidy(200.0);
+    assert_eq!(hidden(), [empty["pane_id"].clone(), done["pane_id"].clone()]);
+    // The focused pane, the running one and the page stay, however long it takes.
+    t.core.tidy(9999.0);
+    assert_eq!(shown().len(), 3);
+
+    // Something runs in one: it returns without taking focus.
+    t.call("surface.send_text", json!({ "surface_id": done["surface_id"], "text": "ping -t localhost\n" }));
+    t.core.tidy(1.0);
+    assert_eq!(hidden(), [empty["pane_id"].clone()]);
+    assert_eq!(t.call("surface.current", json!({}))["surface_id"], a["surface_id"]);
+    // The user brings the other back: it stays, even unused.
+    t.call("pane.focus", json!({ "pane_id": empty["pane_id"] }));
+    t.call("pane.focus", json!({ "pane_id": a["pane_id"] }));
+    t.core.tidy(9999.0);
+    assert!(hidden().is_empty());
+
+    // By hand, even while running, and then it stays down.
+    t.call("pane.minimize", json!({ "pane_id": busy["pane_id"] }));
+    t.core.tidy(1.0);
+    assert_eq!(hidden(), [busy["pane_id"].clone()]);
+    // Focus moves on when the focused pane goes, and closing the rest brings the last one back.
+    t.call("pane.minimize", json!({ "pane_id": a["pane_id"] }));
+    assert_ne!(t.call("surface.current", json!({}))["surface_id"], a["surface_id"]);
+    for s in [&empty, &done, &page] {
+        t.call("surface.close", at(s));
+    }
+    assert_eq!(shown().len(), 1);
+    assert_eq!(hidden().len(), 1);
+    let last = t.call("surface.current", json!({}));
+    assert_eq!(t.err("pane.minimize", json!({ "pane_id": last["pane_id"] })), "invalid_state");
+}
+
+#[test]
 fn exiting_a_shell_closes_its_pane_and_the_last_one_is_replaced() {
     let t = T::new("cmd");
     t.wait_text(json!({}), ">");
@@ -203,7 +264,9 @@ fn claude_hooks_drive_state() {
     t.wait_text(json!({ "surface_id": s["surface_id"] }), ">");
     std::thread::sleep(Duration::from_millis(300));
     let started = hook("session-start", json!({ "cwd": "C:\\Windows" }));
-    assert!(started["context"].as_str().unwrap().contains(&format!("in {} of cmux", s["surface_ref"].as_str().unwrap())));
+    assert!(started["context"].as_str().unwrap().contains(&format!("in {}.", s["surface_ref"].as_str().unwrap())));
+    let sent = hook("prompt-submit", json!({}))["context"].as_str().unwrap().to_string();
+    assert!(sent.contains("surface:1 (empty shell, free to use)"), "{sent}");
     t.core.config.write().automation.claude_opens_panes = false;
     assert!(hook("session-start", json!({}))["context"].is_null());
     assert_eq!(t.call("surface.list", json!({}))["surfaces"][1]["current_directory"], "C:\\Windows");

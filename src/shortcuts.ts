@@ -23,6 +23,7 @@ export const DEFAULTS = {
   resizeDown: "alt+shift+arrowdown",
   equalizeSplits: "ctrl+shift+=",
   zoomPane: "ctrl+shift+enter",
+  minimizePane: "ctrl+shift+m",
   flash: "ctrl+shift+h",
   openBrowser: "ctrl+shift+l",
   notifications: "ctrl+shift+i",

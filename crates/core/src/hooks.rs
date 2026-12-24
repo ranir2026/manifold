@@ -7,15 +7,52 @@ use crate::model::basename;
 
 /// What a new Claude session is told about where it runs. Facts, not orders: that is what Claude
 /// Code asks of hook context, and the user's own instructions should win.
-pub fn pane_context(surface: u32) -> String {
+pub fn pane_context(surface: u32, shell: &str, panes: &str) -> String {
     format!(
-        r#"This session runs in surface:{surface} of cmux, a terminal app with split panes. The `cmux` command is on PATH in every shell here and controls the panes around this one. The user likes panes to be opened for them, without having to ask, when something keeps running or is worth watching:
-- a dev server, watcher or log: `cmux new-split right --command "npm run dev"`
-- a web page or local site: `cmux browser open http://localhost:3000`
-- a second extra pane fits best under the first: `cmux new-split down --surface surface:N --command "..."`
-These print the new surface:N and leave keyboard focus here. `cmux read-screen --surface surface:N` reads a terminal pane, `cmux tree` lists what is open, `cmux close-surface --surface surface:N` closes one, and `cmux help` has the rest. Pane sizes adjust by themselves.
-Short commands whose output only Claude needs belong in the normal shell tool. One or two extra panes are usually plenty, an open pane can be reused, and panes Claude did not open belong to the user."#
+        r#"This session runs inside cmux, a terminal app with split panes, in surface:{surface}. "This app", "the window" and "panes" usually mean cmux. The `cmux` command is on PATH in every shell and controls the panes around this one.
+
+The user wants Claude to judge when a pane helps and to open it unprompted, without asking first. They see only this chat and the panes, so output of background tasks and of the normal shell tool is mostly invisible to them.
+
+A pane helps when there is something to watch or look at beside the chat:
+- it keeps running: a dev server, watcher, simulation, log
+- it takes a while: a build, install or test run of more than about 20 seconds
+- it is visual: a page, site, chart, image or HTML file that Claude just made or started
+- work runs in parallel: one pane for the long command of each subagent (subagents know about cmux only if their prompt says so)
+- the user asks for a demo of this app
+A pane is clutter for quick commands, reading, searching or editing files, git, questions, and output only Claude needs.
+
+How:
+- `cmux new-split right --command "npm run dev"` opens a terminal, `cmux browser open <url>` a browser (http, https or file:///C:/... URLs). Both print the new surface:N and leave keyboard focus here. The current folder carries over.
+- From the second extra pane on, `cmux new-split down --surface surface:N --command "..."` or `cmux browser open <url> --surface surface:N --direction down` stacks it under pane N, which keeps this chat wide.
+- Panes run {shell}.
+- `cmux read-screen --surface surface:N` reads a terminal pane, `cmux send --surface surface:N "command
+"` types into one, `cmux tree` lists them, `cmux help` has the rest.
+- A free or finished pane can be reused instead of opening another. Panes Claude opened are closed with `cmux close-surface --surface surface:N` once nobody needs them; others belong to the user. Sizes adjust and unused panes minimize by themselves.
+
+Other panes right now: {panes}."#
     )
+}
+
+/// The short version that goes with each message, so it stays current in a long session.
+pub fn prompt_context(panes: &str) -> String {
+    format!(
+        "Other cmux panes right now: {panes}. Something to watch or look at (server, long run, page) \
+         goes in a pane unprompted; quick commands and answers do not."
+    )
+}
+
+pub fn shell_note(shell: &crate::config::Shell) -> String {
+    use crate::config::Shell::*;
+    match shell {
+        Named(n) => match n.trim().to_ascii_lowercase().as_str() {
+            "cmd" | "cmd.exe" => "cmd.exe".into(),
+            "pwsh" | "pwsh.exe" => "PowerShell 7".into(),
+            "bash" | "git-bash" | "gitbash" => "Git Bash".into(),
+            "wsl" | "wsl.exe" => "bash in WSL".into(),
+            _ => "Windows PowerShell 5.1, where `;` separates commands and `&&` is an error".into(),
+        },
+        Argv(a) => a.first().and_then(|p| basename(p)).unwrap_or_else(|| "a custom shell".into()),
+    }
 }
 
 pub fn one_line(s: &str, max: usize) -> String {

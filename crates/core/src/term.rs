@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -196,10 +196,32 @@ struct View {
     attach_id: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activity {
+    /// No prompt seen yet, or a shell that never reports one.
+    Unknown,
+    /// Waiting at an empty prompt; nothing was ever run here.
+    Unused,
+    /// Waiting at an empty prompt after a command.
+    Finished,
+    /// Something was typed or is running.
+    Busy,
+}
+
+/// What xterm sends by itself: focus changes and answers to queries. Not a sign of use.
+fn is_report(d: &[u8]) -> bool {
+    d == b"\x1b[I"
+        || d == b"\x1b[O"
+        || (matches!(d, [0x1b, b'[' | b']' | b'P', ..])
+            && matches!(d.last(), Some(b'c' | b'R' | b'n' | b'y' | b'\\' | 7)))
+}
+
 pub struct Terminal {
     pub pid: u32,
     pub started: Instant,
     pty: Pty,
+    activity: Mutex<Activity>,
+    ran: AtomicBool,
     view: Mutex<View>,
     unacked: AtomicUsize,
     acked: (Mutex<()>, Condvar),
@@ -255,6 +277,8 @@ impl Terminal {
             pid: pty.pid,
             started: Instant::now(),
             pty,
+            activity: Mutex::new(Activity::Unknown),
+            ran: AtomicBool::new(false),
             view: Mutex::new(View { parser, sink: None, attach_id: 0 }),
             unacked: AtomicUsize::new(0),
             acked: Default::default(),
@@ -283,6 +307,10 @@ impl Terminal {
                     let _ = t.pty.write(&replies);
                 }
                 let prompt = events.iter().any(|e| matches!(e, TermEvent::Cwd(_)));
+                if prompt {
+                    let ran = t.ran.load(Ordering::SeqCst);
+                    *t.activity.lock() = if ran { Activity::Finished } else { Activity::Unused };
+                }
                 if !events.is_empty() {
                     on_events(events);
                 }
@@ -324,7 +352,7 @@ impl Terminal {
 
     fn type_command(&self, command: &Mutex<Option<String>>) {
         if let Some(c) = command.lock().take() {
-            let _ = self.pty.write(format!("{c}\r").as_bytes());
+            let _ = self.write(format!("{c}\r").as_bytes());
         }
     }
 
@@ -379,7 +407,17 @@ impl Terminal {
         }
     }
 
+    pub fn activity(&self) -> Activity {
+        *self.activity.lock()
+    }
+
     pub fn write(&self, data: &[u8]) -> std::io::Result<()> {
+        if !is_report(data) {
+            if data.contains(&b'\r') || data.contains(&b'\n') {
+                self.ran.store(true, Ordering::SeqCst);
+            }
+            *self.activity.lock() = Activity::Busy;
+        }
         self.pty.write(data)
     }
 
@@ -389,9 +427,9 @@ impl Terminal {
         let s = s.replace("\r\n", "\r").replace('\n', "\r");
         if bracketed {
             let s = s.replace("\x1b[201~", "");
-            self.pty.write(format!("\x1b[200~{s}\x1b[201~").as_bytes())
+            self.write(format!("\x1b[200~{s}\x1b[201~").as_bytes())
         } else {
-            self.pty.write(s.as_bytes())
+            self.write(s.as_bytes())
         }
     }
 
@@ -630,6 +668,16 @@ mod tests {
         assert_eq!(parse_cwd("file://pc/c/Users/x").as_deref(), Some("C:\\Users\\x"));
         assert_eq!(parse_cwd("file://pc/home/x").as_deref(), Some("/home/x"));
         assert_eq!(parse_cwd("\"C:\\x\"").as_deref(), Some("C:\\x"));
+    }
+
+    #[test]
+    fn reports_are_not_typing() {
+        for r in ["\x1b[I", "\x1b[O", "\x1b[?1;2c", "\x1b[12;40R", "\x1b]10;rgb:0/0/0\x1b\\"] {
+            assert!(is_report(r.as_bytes()), "{r:?}");
+        }
+        for r in ["a", "\r", "\x1b[A", "\x1b", "\x03", "\x1b[200~x\x1b[201~"] {
+            assert!(!is_report(r.as_bytes()), "{r:?}");
+        }
     }
 
     #[test]

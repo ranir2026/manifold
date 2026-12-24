@@ -19,7 +19,7 @@ pub const METHODS: &[&str] = &[
     "workspace.rename", "workspace.update", "workspace.next", "workspace.previous", "workspace.last",
     "workspace.reorder", "workspace.equalize_splits",
     "pane.list", "pane.surfaces", "pane.focus", "pane.create", "pane.resize", "pane.last", "pane.swap",
-    "pane.zoom", "pane.break",
+    "pane.zoom", "pane.break", "pane.minimize",
     "surface.list", "surface.current", "surface.focus", "surface.split", "surface.create",
     "surface.close", "surface.send_text", "surface.send_key", "surface.paste", "surface.read_text",
     "surface.trigger_flash", "surface.clear_history", "surface.rename", "surface.move",
@@ -387,7 +387,7 @@ impl Core {
                 return self.done(st, true, &id);
             }
             "workspace.equalize_splits" => {
-                st.workspaces[i].layout.equalize();
+                st.workspaces[i].equalize();
                 return self.done(st, true, &id);
             }
             _ => return fail("method_not_found", format!("unknown method '{method}'")),
@@ -439,7 +439,7 @@ impl Core {
                 let target = if method == "pane.last" {
                     w.previous_pane.clone().filter(|x| w.pane(x).is_some())
                 } else if p.str("direction").is_some() {
-                    w.layout.neighbour(&pane, p.dir(None)?)
+                    w.visible_layout().neighbour(&pane, p.dir(None)?)
                 } else {
                     Some(pane)
                 };
@@ -453,8 +453,26 @@ impl Core {
             "pane.resize" => {
                 let amount = p.0["amount"].as_f64().unwrap_or(5.0) / 100.0;
                 let dir = p.dir(None)?;
-                if !st.workspaces[i].layout.resize(&pane, dir, amount) {
+                let w = &mut st.workspaces[i];
+                let mut seen = w.visible_layout();
+                if !seen.resize(&pane, dir, amount) {
                     return fail("invalid_state", "the pane has no split on that side");
+                }
+                w.layout.adopt_ratios(&seen);
+            }
+            "pane.minimize" => {
+                let w = &mut st.workspaces[i];
+                if p.bool("minimized", true) {
+                    if w.panes[j].minimized {
+                        // Already there; from now on it stays until asked for.
+                        w.panes[j].auto_minimized = false;
+                    } else if !w.minimize_pane(&pane, false) {
+                        return fail("invalid_state", "it is the only pane in view");
+                    }
+                } else if w.panes[j].minimized {
+                    w.panes[j].restore();
+                    w.panes[j].keep = true;
+                    w.uneven = true;
                 }
             }
             "pane.zoom" => {
@@ -504,7 +522,7 @@ impl Core {
         let num = s.num;
         // Swap a stand-in through the normal path, then drop it.
         s.id = new_id();
-        let pane = Pane { id: new_id(), num: 0, selected: s.id.clone(), surfaces: vec![s.clone()] };
+        let pane = Pane::new(s.clone());
         let mut w = Workspace {
             id: new_id(),
             num: 0,
@@ -518,6 +536,7 @@ impl Core {
             panes: vec![pane],
             previous_pane: None,
             zoomed: false,
+            uneven: false,
             status: vec![],
             progress: None,
             log: vec![],
@@ -982,10 +1001,18 @@ impl Core {
         );
         self.changed();
         let mut out = json!({ "ok": true });
-        if event == "session-start" && self.config.read().automation.claude_opens_panes {
-            if let Some(n) = self.state.lock().surface(id).map(|s| s.num) {
-                out["context"] = json!(hooks::pane_context(n));
-            }
+        let (on, shell) = {
+            let c = self.config.read();
+            (c.automation.claude_opens_panes, hooks::shell_note(&c.terminal.shell))
+        };
+        if on && matches!(event, "session-start" | "prompt-submit") {
+            let panes = self.describe_panes(id);
+            let num = self.state.lock().surface(id).map_or(0, |s| s.num);
+            out["context"] = json!(if event == "session-start" {
+                hooks::pane_context(num, &shell, &panes)
+            } else {
+                hooks::prompt_context(&panes)
+            });
         }
         Ok(out)
     }

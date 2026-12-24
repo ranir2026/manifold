@@ -10,7 +10,7 @@ export interface Surface {
   agent: Agent | null; git: Git | null; ports: number[]; progress: number | null;
   loading: boolean; exited: number | null; unread: boolean;
 }
-export interface Pane { id: string; selected: string; surfaces: Surface[] }
+export interface Pane { id: string; selected: string; minimized: boolean; surfaces: Surface[] }
 export interface Status { key: string; value: string; icon: string | null; color: string | null }
 
 export interface Workspace {

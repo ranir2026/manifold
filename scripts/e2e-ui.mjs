@@ -58,6 +58,20 @@ await suite("ui", { profile: process.argv[2] ?? "debug",}, {
     await a.key("Enter", "Enter", "cs");
     await count(a, ".pane", 2);
   },
+  "minimizing makes a button, clicking it brings the pane back": async (a) => {
+    const w = () => a.js(`document.querySelector(".pane").getBoundingClientRect().width`);
+    const before = await w();
+    await a.click(".pane:nth-of-type(2) .tuck");
+    await count(a, ".pane", 1);
+    await count(a, ".dock .chip", 1);
+    assert((await w()) > before * 1.3, "the other pane did not take the space");
+    assert(await a.js(`getComputedStyle(document.querySelector(".tuck")).display === "none"`), "the last pane can be minimized");
+    await a.shot(join(shots, "minimized.png"));
+    await a.click(".dock .chip");
+    await count(a, ".pane", 2);
+    await count(a, ".dock .chip", 0);
+    await a.cmux(["focus-surface", "--surface", "surface:3"]);
+  },
   "palette filters and runs": async (a) => {
     await a.key("KeyP", "P", "cs");
     await count(a, ".palette", 1);

@@ -389,6 +389,7 @@ fn main() {
                 }
             }
             core.watch_sidebar();
+            core.watch_idle_panes();
 
             let c = core.clone();
             std::thread::spawn(move || loop {
