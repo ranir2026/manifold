@@ -54,7 +54,23 @@ pub fn own_path() -> String {
         .unwrap_or_else(|_| "cmux".into())
 }
 
-/// Add our hooks to settings the user passed on the command line.
+/// What the app's settings add to an interactive launch: (extra arguments, extra settings).
+fn phone(config: &Value) -> (Vec<OsString>, Value) {
+    let a = &config["automation"];
+    if a["phoneAccess"] != true {
+        return (vec![], json!({}));
+    }
+    // This launch only; what other terminals do stays as the user set it.
+    let quiet = json!({ "agentPushNotifEnabled": false, "inputNeededNotifEnabled": false });
+    (vec!["--remote-control".into()], if a["phoneNotifications"] == true { json!({}) } else { quiet })
+}
+
+fn app_config() -> Value {
+    let pipe = std::env::var("CMUX_SOCKET_PATH").ok().filter(|p| !p.is_empty()).unwrap_or_else(crate::client::default_pipe);
+    Client::open(&pipe).and_then(|mut c| c.call("config.get", json!({}))).map(|v| v["config"].clone()).unwrap_or_default()
+}
+
+/// Add our settings to the ones the user passed on the command line; theirs win.
 pub fn merge_settings(user: Value, ours: Value) -> Value {
     let Value::Object(mut user) = user else { return ours };
     let hooks = user.entry("hooks").or_insert_with(|| json!({}));
@@ -67,6 +83,9 @@ pub fn merge_settings(user: Value, ours: Value) -> Value {
             list.extend(groups.iter().cloned());
         }
     }
+    for (k, v) in ours.as_object().into_iter().flatten().filter(|(k, _)| *k != "hooks") {
+        user.entry(k.clone()).or_insert_with(|| v.clone());
+    }
     Value::Object(user)
 }
 
@@ -76,9 +95,13 @@ const PASS: [&str; 14] = [
     "plugin", "agents", "auth", "--version", "-v", "--help",
 ];
 
-pub fn build_args(mut args: Vec<OsString>, ours: Value) -> Vec<OsString> {
+fn passes(args: &[OsString]) -> bool {
     let first = args.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
-    if PASS.contains(&first.as_str()) || first == "-h" {
+    PASS.contains(&first.as_str()) || first == "-h"
+}
+
+pub fn build_args(mut args: Vec<OsString>, ours: Value) -> Vec<OsString> {
+    if passes(&args) {
         return args;
     }
     let mut settings = ours.clone();
@@ -120,7 +143,16 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let ours = !env("CMUX_SURFACE_ID").is_empty() && env("CMUX_CLAUDE_HOOKS_DISABLED") != "1";
     let print = if is_print(&args) { "1" } else { "0" };
-    let mut args = if ours { build_args(args, hook_settings(&own_path())) } else { args };
+    let mut settings = hook_settings(&own_path());
+    let mut extra = vec![];
+    if ours && !is_print(&args) && !passes(&args) {
+        let (flags, more) = phone(&app_config());
+        settings = merge_settings(settings, more);
+        if !names_remote(&args) {
+            extra = flags;
+        }
+    }
+    let mut args = if ours { build_args(args, settings) } else { args };
     // Batch files re-parse their arguments, which mangles inline JSON; hand those a file.
     if real.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd")) && ours {
         if let Some(v) = args.get(1).filter(|_| args[0] == "--settings").cloned() {
@@ -129,6 +161,10 @@ pub fn run_shim(args: Vec<OsString>) -> i32 {
                 args[1] = f.into();
             }
         }
+    }
+    // Ahead of `--settings`: the flag takes an optional name and would swallow a prompt after it.
+    if args.first().is_some_and(|a| a == "--settings") {
+        args.splice(0..0, extra);
     }
     ignore_ctrl_c();
     match Command::new(&real).args(&args).env("CMUX_CLAUDE_PRINT", print).status() {
@@ -160,11 +196,11 @@ pub fn hook(pipe: &str, event: &str) {
     let payload: Value = serde_json::from_str(&input).unwrap_or_else(|_| json!({}));
     let Ok(surface) = std::env::var("CMUX_SURFACE_ID") else { return };
     let Ok(mut c) = Client::open(pipe) else { return };
+    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
     let reply = c.call(
         "agent.hook",
-        json!({ "agent": "claude", "event": event, "surface_id": surface, "payload": slim(payload) }),
+        json!({ "agent": "claude", "event": event, "surface_id": surface, "print": quiet, "payload": slim(payload) }),
     );
-    let quiet = std::env::var("CMUX_CLAUDE_PRINT").is_ok_and(|v| v == "1");
     if let Some(out) = reply.ok().and_then(|r| hook_context(event, &r)).filter(|_| !quiet) {
         println!("{out}");
     }
@@ -184,6 +220,15 @@ fn hook_context(event: &str, reply: &Value) -> Option<Value> {
 /// `claude -p` is a script's one-off question; it should not rearrange the window.
 fn is_print(args: &[OsString]) -> bool {
     args.iter().take_while(|a| *a != "--").any(|a| a == "-p" || a == "--print")
+}
+
+/// The user already decided about Remote Control, or runs its server.
+fn names_remote(args: &[OsString]) -> bool {
+    args.first().is_some_and(|a| a == "remote-control" || a == "rc")
+        || args.iter().take_while(|a| *a != "--").any(|a| {
+            let a = a.to_string_lossy();
+            ["--remote-control", "--rc"].iter().any(|f| a == *f || a.starts_with(&format!("{f}=")))
+        })
 }
 
 /// Tool output can be huge and the app does not use it.
@@ -228,6 +273,20 @@ mod tests {
         assert!(hook_context("session-start", &json!({ "ok": true })).is_none());
         assert!(is_print(&args(&["--model", "haiku", "-p", "hi"])));
         assert!(!is_print(&args(&["--model", "haiku", "--", "-p"])));
+    }
+
+    #[test]
+    fn phone_access() {
+        let on = json!({ "automation": { "phoneAccess": true } });
+        let (flags, more) = phone(&on);
+        assert_eq!(flags, args(&["--remote-control"]));
+        assert_eq!(more["agentPushNotifEnabled"], false);
+        let s = settings(&build_args(args(&["--settings", r#"{"agentPushNotifEnabled":true}"#]), merge_settings(hook_settings("cmux"), more)));
+        assert_eq!((&s["agentPushNotifEnabled"], &s["inputNeededNotifEnabled"]), (&json!(true), &json!(false)));
+        assert_eq!(phone(&json!({ "automation": { "phoneAccess": true, "phoneNotifications": true } })).1, json!({}));
+        // No app, or switched off: nothing is shared.
+        assert!(phone(&Value::Null).0.is_empty());
+        assert!(names_remote(&args(&["--rc=x"])) && !names_remote(&args(&["fix", "--", "--rc"])));
     }
 
     #[test]

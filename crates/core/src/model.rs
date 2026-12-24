@@ -331,6 +331,8 @@ pub struct State {
     /// Most recent last; used by "last workspace" and when the selected one closes.
     pub history: Vec<String>,
     pub notifications: Vec<Notification>,
+    /// Claude sessions that ran here, latest first.
+    pub sessions: Vec<crate::sessions::ClaudeSession>,
     pub app_focused: bool,
     nums: [u32; 3],
 }
@@ -497,6 +499,22 @@ impl State {
         v
     }
 
+    /// The terminal a Claude session is open in.
+    pub fn session_surface(&self, id: &str) -> Option<String> {
+        self.workspaces.iter().flat_map(|w| w.surfaces())
+            .find(|s| s.agent.as_ref().is_some_and(|a| a.session_id == id)).map(|s| s.id.clone())
+    }
+
+    pub fn sessions_json(&self) -> Value {
+        let open: std::collections::HashMap<&str, (&str, &str)> = self.workspaces.iter().flat_map(|w| w.surfaces())
+            .filter_map(|s| s.agent.as_ref().map(|a| (a.session_id.as_str(), (s.id.as_str(), a.lifecycle.as_str())))).collect();
+        self.sessions.iter().map(|s| {
+            let o = open.get(s.id.as_str());
+            json!({ "id": s.id, "title": s.title, "cwd": s.cwd, "at": s.at,
+                "surface_id": o.map(|o| o.0), "lifecycle": o.map(|o| o.1) })
+        }).collect()
+    }
+
     /// Everything the interface draws.
     pub fn snapshot(&self) -> Value {
         json!({
@@ -522,6 +540,7 @@ impl State {
                 })).collect();
                 v
             }).collect::<Vec<_>>(),
+            "sessions": self.sessions_json(),
             "notifications": self.notifications.iter().rev()
                 .map(|n| self.notification_json(n)).collect::<Vec<_>>(),
         })

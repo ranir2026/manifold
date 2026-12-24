@@ -73,6 +73,10 @@ pub struct AutomationConfig {
     pub claude_opens_panes: bool,
     /// List what each subagent is doing at the top of the pane.
     pub show_subagents: bool,
+    /// Connect each Claude session to Remote Control: claude.ai/code and the Claude phone app.
+    pub phone_access: bool,
+    /// Let those sessions send notifications to the phone.
+    pub phone_notifications: bool,
     pub resume_agents_on_restore: bool,
     /// "user": any program running as you may connect. "off": no pipe.
     pub socket_control_mode: String,
@@ -154,6 +158,8 @@ impl Default for AutomationConfig {
             claude_code_integration: true,
             claude_opens_panes: true,
             show_subagents: true,
+            phone_access: true,
+            phone_notifications: false,
             resume_agents_on_restore: true,
             socket_control_mode: "user".into(),
         }

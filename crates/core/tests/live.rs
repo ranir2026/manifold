@@ -420,9 +420,45 @@ fn subagents_are_listed_on_their_session() {
     assert_eq!(t.call("surface.list", json!({}))["surfaces"].as_array().unwrap().len(), 1, "no panes for subagents");
     std::fs::write(dir.join("agent-a1.meta.json"), r#"{"description":"Look around","finished":true}"#).unwrap();
     assert_eq!(list()[0]["state"], "done");
-    std::thread::sleep(Duration::from_millis(30));
+    std::thread::sleep(Duration::from_millis(60));
     hook("prompt-submit");
     assert_eq!(list(), json!([]));
     hook("session-end");
     assert_eq!(list(), Value::Null);
+}
+
+#[test]
+fn claude_sessions_are_kept_and_titled() {
+    let t = T::new("cmd");
+    let id = t.call("surface.list", json!({}))["surfaces"][0]["id"].clone();
+    t.wait_text(json!({}), ">");
+    std::thread::sleep(Duration::from_millis(300));
+    let sid = "0199b0b8-5a1e-7d43-9d0f-3a8f4f1f2c11";
+    let file = t.dir.join("s.jsonl");
+    let hook = |event: &str, sid: &str, prompt: &str, print: bool| t.call("agent.hook", json!({ "event": event, "surface_id": id, "print": print,
+        "payload": { "session_id": sid, "transcript_path": file, "cwd": t.dir, "prompt": prompt } }));
+    let list = || t.call("claude.list", json!({}))["sessions"].clone();
+    hook("session-start", sid, "", false);
+    assert_eq!(list(), json!([]), "an unused session is not kept");
+    hook("prompt-submit", sid, "why is the  build slow?", false);
+    assert_eq!((&list()[0]["title"], &list()[0]["surface_id"], &list()[0]["lifecycle"]), (&json!("why is the build slow?"), &id, &json!("running")));
+    std::fs::write(&file, "{\"type\":\"user\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"Speed up the build\"}\n{\"type\":\"last-prompt\",\"lastPrompt\":\"ok\"}\n").unwrap();
+    t.core.poll_titles();
+    assert_eq!(list()[0]["title"], "Speed up the build");
+    // A script's one-off question, run from inside the session, is not one of them.
+    assert_eq!(hook("prompt-submit", "11111111-5a1e-7d43-9d0f-3a8f4f1f2c11", "x", true)["ignored"], true);
+    assert_eq!(list().as_array().unwrap().len(), 1);
+    // Clicking an open one goes there instead of starting another.
+    t.call("claude.open", json!({ "session_id": sid }));
+    assert_eq!(t.call("workspace.list", json!({}))["workspaces"].as_array().unwrap().len(), 1);
+    t.call("claude.rename", json!({ "session_id": sid, "title": "Mine" }));
+    hook("session-end", sid, "", false);
+    assert_eq!((&list()[0]["title"], &list()[0]["surface_id"]), (&json!("Mine"), &Value::Null));
+    t.core.load_sessions();
+    assert_eq!(list()[0]["title"], "Mine", "survives a restart");
+    t.call("claude.forget", json!({ "session_id": sid }));
+    assert!(file.is_file());
+    t.core.load_sessions();
+    assert_eq!(list(), json!([]));
+    assert_eq!(t.err("claude.open", json!({ "session_id": sid })), "not_found");
 }

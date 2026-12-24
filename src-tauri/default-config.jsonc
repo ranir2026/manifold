@@ -25,6 +25,8 @@
     "claudeCodeIntegration": true, // rings and status from Claude Code
     "claudeOpensPanes": true, // tell Claude it may open panes for servers, logs and pages
     "showSubagents": true, // one line per subagent above the chat: what it is doing now
+    "phoneAccess": true, // use new Claude sessions from claude.ai/code or the Claude phone app
+    "phoneNotifications": false, // let those sessions notify your phone
     "resumeAgentsOnRestore": true // reopen Claude sessions after a restart
   },
   // "shortcuts": { "bindings": { "newWorkspace": "ctrl+shift+n" } },

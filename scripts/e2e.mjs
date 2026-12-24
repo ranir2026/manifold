@@ -15,7 +15,7 @@ export class App {
     this.dir = mkdtempSync(join(tmpdir(), "cmux-e2e-"));
     this.pipe = `\\\\.\\pipe\\cmux-e2e-${process.pid}-${port}`;
     this.cfg = join(this.dir, "cmux.json");
-    writeFileSync(this.cfg, JSON.stringify({ terminal: { shell: "cmd" }, notifications: { desktop: false }, ...config }));
+    writeFileSync(this.cfg, JSON.stringify({ terminal: { shell: "cmd" }, notifications: { desktop: false }, ...config, automation: { phoneAccess: false, ...config.automation } }));
   }
   async start(extraEnv = {}) {
     const env = { ...process.env, CMUX_DATA_DIR: join(this.dir, "data"), CMUX_APP_PIPE: this.pipe, CMUX_CONFIG_PATH: this.cfg,

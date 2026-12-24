@@ -13,6 +13,8 @@ use crate::hooks::one_line;
 use crate::model::basename;
 
 const STEPS: usize = 6;
+/// File times come from a coarser clock than ours and can be this far behind it.
+const CLOCK_LAG_MS: u64 = 20;
 /// An agent this long silent after its session went idle was stopped without a last word.
 const SILENT_MS: u64 = 5 * 60 * 1000;
 
@@ -71,7 +73,7 @@ impl Tracker {
             let Ok(m) = std::fs::metadata(e.path()) else { continue };
             let modified = ms(m.modified());
             if !self.tails.contains_key(id) {
-                if modified < since {
+                if modified + CLOCK_LAG_MS < since {
                     continue;
                 }
                 let a = Subagent { id: id.into(), state: "running".into(), now: "Starting".into(), started: ms(m.created()), ..Default::default() };

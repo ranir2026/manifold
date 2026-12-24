@@ -29,7 +29,7 @@ pub const METHODS: &[&str] = &[
     "notification.dismiss", "notification.open", "notification.jump_to_unread",
     "sidebar.set_status", "sidebar.clear_status", "sidebar.list_status", "sidebar.set_progress",
     "sidebar.clear_progress", "sidebar.log", "sidebar.list_log", "sidebar.clear_log",
-    "agent.hook", "config.get", "config.reload",
+    "agent.hook", "claude.list", "claude.open", "claude.rename", "claude.forget", "config.get", "config.reload",
     "browser.open_split", "browser.navigate", "browser.back", "browser.forward", "browser.reload",
     "browser.url.get", "browser.snapshot", "browser.eval", "browser.wait", "browser.click",
     "browser.dblclick", "browser.hover", "browser.focus", "browser.type", "browser.fill",
@@ -268,6 +268,7 @@ impl Core {
             m if m.starts_with("sidebar.") => self.sidebar(m, &p),
             m if m.starts_with("browser.") => self.browser(m, &p),
             "agent.hook" => self.agent_hook(&p),
+            m if m.starts_with("claude.") => self.claude_call(m, p.0),
 
             "config.get" => Ok(json!({
                 "config": *self.config.read(),
@@ -926,6 +927,17 @@ impl Core {
         };
         let session = body["session_id"].as_str().unwrap_or("").to_string();
         let kind = p.str("agent").unwrap_or("claude").to_string();
+        // A script's `claude -p`, perhaps run by the session that owns this terminal.
+        let script = p.bool("print", false);
+        if script && self.state.lock().surface(id).and_then(|s| s.agent.as_ref())
+            .is_some_and(|a| !a.session_id.is_empty() && a.session_id != session) {
+            return Ok(json!({ "ignored": true }));
+        }
+        let typed = event == "prompt-submit" && !hooks::from_agent(body["prompt"].as_str().unwrap_or(""));
+        if !script && (typed || event == "session-start") {
+            self.record_session(&session, body["cwd"].as_str().unwrap_or(""), body["transcript_path"].as_str().unwrap_or(""),
+                typed.then(|| body["prompt"].as_str().unwrap_or("")));
+        }
         let mut was = String::new();
         {
             let mut st = self.state.lock();
@@ -955,7 +967,6 @@ impl Core {
                 if let Some(t) = body["transcript_path"].as_str() {
                     a.transcript = t.into();
                 }
-                let typed = event == "prompt-submit" && !hooks::from_agent(body["prompt"].as_str().unwrap_or(""));
                 if typed || event == "session-start" || a.since == 0 {
                     a.since = now_ms();
                 }

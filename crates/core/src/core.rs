@@ -56,6 +56,9 @@ pub struct Core {
     size: Mutex<(u16, u16)>,
     pub closing: AtomicBool,
     trackers: Mutex<HashMap<String, crate::agents::Tracker>>,
+    pub(crate) titles: Mutex<HashMap<String, crate::sessions::Titles>>,
+    /// Sessions being reopened, and the terminal each will appear in.
+    pub(crate) opening: Mutex<HashMap<String, (String, Instant)>>,
 }
 
 pub struct NewSurface {
@@ -111,6 +114,8 @@ impl Core {
             size: Mutex::new((100, 30)),
             closing: AtomicBool::new(false),
             trackers: Default::default(),
+            titles: Default::default(),
+            opening: Default::default(),
         })
     }
 
@@ -833,7 +838,10 @@ impl Core {
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_millis(700));
             match weak.upgrade() {
-                Some(c) if !c.closing.load(Ordering::SeqCst) => c.poll_subagents(),
+                Some(c) if !c.closing.load(Ordering::SeqCst) => {
+                    c.poll_subagents();
+                    c.poll_titles();
+                }
                 _ => return,
             }
         });

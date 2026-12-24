@@ -28,7 +28,10 @@ export interface Note {
   id: string; workspace_id: string; surface_id: string | null; title: string; subtitle: string;
   body: string; created_at: number; is_read: boolean; tab_title: string | null;
 }
-export interface Snapshot { selected: string; workspaces: Workspace[]; notifications: Note[] }
+export interface Session {
+  id: string; title: string; cwd: string; at: number; surface_id: string | null; lifecycle: Agent["lifecycle"] | null;
+}
+export interface Snapshot { sessions: Session[]; selected: string; workspaces: Workspace[]; notifications: Note[] }
 
 export interface Config {
   terminal: {

@@ -9,10 +9,10 @@ import { closeOverlay, confirmBox, hold, menu, message, onOverlayChange, overlay
 import { bindings, comboOf, DEFAULTS, pretty, type Action } from "./shortcuts";
 import "./styles.css";
 import { Term } from "./term";
-import type { ConfigReply, Pane, Snapshot, Surface, Workspace } from "./types";
+import type { ConfigReply, Pane, Session, Snapshot, Surface, Workspace } from "./types";
 
 const win = getCurrentWindow();
-let state: Snapshot = { selected: "", workspaces: [], notifications: [] };
+let state: Snapshot = { sessions: [], selected: "", workspaces: [], notifications: [] };
 let cfg!: ConfigReply;
 let keys = new Map<string, Action>();
 let fontDelta = Number(localStorage.fontDelta ?? 0);
@@ -34,8 +34,10 @@ const newBtn = h("button.icon", {
   onclick: () => run("newWorkspace"),
   oncontextmenu: (e: MouseEvent) => { e.preventDefault(); shellMenu(e.clientX, e.clientY); },
 }, icon("plus", 15));
+const sessions = h("div.sessions", { role: "listbox", "aria-label": "Claude sessions" });
+const past = h("section.past", {}, h("button.fold", { onclick: () => { localStorage.sessions = localStorage.sessions === "off" ? "on" : "off"; drawSessions(); } }, icon("chev", 12), h("span", {}, "Claude sessions")), sessions);
 const toggleBtn = h("button.icon", { onclick: () => run("toggleSidebar") }, icon("sidebar", 15));
-const side = h("aside.side", {}, h("div.tools", { "data-tauri-drag-region": "" }, toggleBtn, bell, newBtn), list, h("div.grip", { onpointerdown: dragSidebar }));
+const side = h("aside.side", {}, h("div.tools", { "data-tauri-drag-region": "" }, toggleBtn, bell, newBtn), list, past, h("div.grip", { onpointerdown: dragSidebar }));
 const title = h("div.title", { "data-tauri-drag-region": "" });
 const showBtn = h("button.icon.show", { onclick: () => run("toggleSidebar") }, icon("sidebar", 15));
 const dock = h("div.dock", { role: "group", "aria-label": "Minimized panes" });
@@ -249,10 +251,57 @@ function shellMenu(x: number, y: number, pane?: string) {
   })));
 }
 
+const ago = (t: number) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
+
+// ---------- Claude sessions ----------
+
+const sessionRows = new Map<string, HTMLElement>();
+const openSession = (id: string) => void api("claude.open", { session_id: id }).catch((e) => message(String(e), true));
+
+function makeSession(x: Session): HTMLElement {
+  const id = x.id;
+  const get = () => state.sessions.find((s) => s.id === id);
+  const rename = () => edit(e, get()?.title ?? "", (title) => quiet("claude.rename", { session_id: id, title }));
+  const e = h("div.sess", {
+    role: "option", tabindex: "0",
+    onclick: (ev: MouseEvent) => { if (!(ev.target as HTMLElement).closest("input")) openSession(id); },
+    onkeydown: (ev: KeyboardEvent) => { if (ev.key === "Enter" && ev.target === e) openSession(id); },
+    oncontextmenu: (ev: MouseEvent) => {
+      ev.preventDefault();
+      menu(ev.clientX, ev.clientY, [
+        { label: get()?.surface_id ? "Go to session" : "Reopen session", run: () => openSession(id) },
+        { label: "Rename", run: rename },
+        null,
+        { label: "Remove from list", run: () => quiet("claude.forget", { session_id: id }) }]);
+    },
+  });
+  return e;
+}
+
+function drawSessions() {
+  const shut = localStorage.sessions === "off";
+  past.hidden = !state.sessions.length;
+  past.classList.toggle("shut-list", shut);
+  past.firstElementChild!.setAttribute("aria-expanded", String(!shut));
+  const here = focused()?.id;
+  keyed(sessions, sessionRows, shut ? [] : state.sessions, (s) => s.id, makeSession, (e, s) => {
+    const on = !!s.surface_id && s.surface_id === here;
+    const view = [s.title, s.lifecycle, on, ago(s.at), s.cwd];
+    if (e.querySelector("input") || !changed(e, view)) return;
+    e.classList.toggle("on", on);
+    e.classList.toggle("live", !!s.surface_id);
+    e.setAttribute("aria-selected", String(on));
+    const what = s.lifecycle === "running" ? "Working" : s.lifecycle === "needsInput" ? "Needs input" : s.surface_id ? "Open" : "Closed, click to reopen";
+    e.title = `${s.title}\n${tilde(s.cwd)}\n${what}`;
+    fill(e, s.lifecycle === "running" ? h("span.spin") : h("i." + (s.lifecycle === "needsInput" ? "ask" : s.surface_id ? "open" : "closed")),
+      h("span.name", {}, s.title || "New session"), h("time", {}, ago(s.at)));
+  });
+}
+setInterval(() => { if (cfg) drawSessions(); }, 60000);
+
 function toggleNotes() {
   const box = h("div.notes", { role: "dialog", "aria-label": "Notifications" });
   const n = state.notifications;
-  const ago = (t: number) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
   const close = panel(box);
   box.append(
     h("div.nhead", {}, h("b", {}, "Notifications"),
@@ -631,6 +680,7 @@ function openPalette() {
   const items: Item[] = [
     ...cfg.config.commands.map((c) => ({ label: c.name, hint: c.command.slice(0, 40), run: () => quiet("surface.create", { command: c.command, focus: true }) })),
     ...state.workspaces.filter((w) => w.id !== state.selected).map((w) => ({ label: `Go to ${w.title}`, hint: tilde(w.current_directory), run: () => quiet("workspace.select", { workspace_id: w.id }) })),
+    ...state.sessions.map((s) => ({ label: `Claude: ${s.title}`, hint: tilde(s.cwd), run: () => openSession(s.id) })),
     ...(Object.keys(DEFAULTS) as Action[]).filter((a) => !skip.has(a)).map((a) => ({ label: LABELS[a] ?? words(a), hint: hint(a), run: () => run(a) })),
   ];
   palette(items, "Type a command or workspace");
@@ -738,6 +788,7 @@ function draw() {
   title.textContent = w?.title ?? "";
   drawDock(w);
   drawSidebar();
+  drawSessions();
   drawPanes();
   syncFocus();
 }

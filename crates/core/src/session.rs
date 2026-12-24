@@ -19,7 +19,7 @@ struct Saved {
 const HISTORY_LINES: usize = 2000;
 
 /// Replace a file in one step, so a crash leaves the old one.
-fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)
@@ -55,6 +55,7 @@ impl Core {
 
     /// Returns false when there was nothing usable to restore.
     pub fn restore_session(self: &Arc<Self>) -> bool {
+        self.load_sessions();
         let path = self.data_dir.join("session.json");
         let Ok(text) = std::fs::read_to_string(&path) else { return false };
         let saved: Saved = match serde_json::from_str(&text) {

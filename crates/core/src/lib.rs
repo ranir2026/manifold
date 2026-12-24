@@ -11,6 +11,7 @@ pub mod pty;
 mod rpc;
 pub mod server;
 pub mod session;
+pub mod sessions;
 pub mod shell;
 pub mod term;
 
